@@ -57,11 +57,16 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
             edgeSoftness(0.dp)
             edgeOutline(Color.Transparent, 0.dp)
             backgroundColor(surface)
-            // Pekat ala bar X (putih 85% + blur): konten di belakang
-            // hanya bayangan lembut, ikon/label tetap kontras penuh.
-            // Tint 0,22 kemarin bikin bar abu kotor dan tab kanan
-            // nyaris hilang di atas foto terang.
-            tint(surface.copy(alpha = if (dark) 0.72f else 0.82f))
+            // Tint mengikuti token chrome yang sama dengan top bar
+            // (0,92 terang / 0,90 gelap): konten di belakang hanya
+            // bayangan lembut. Tint gelap 0,72 kemarin bikin bar abu
+            // terang tembus foto, tidak nempel ke latar nyaris hitam
+            // (vonis Bobby 28 Des 2026).
+            tint(surface.copy(alpha = if (dark) {
+                com.limaraya.raya.ui.theme.Bloom.chromeAlphaDark
+            } else {
+                com.limaraya.raya.ui.theme.Bloom.chromeAlpha
+            }))
         }
     }
     return this.hazeGlass(

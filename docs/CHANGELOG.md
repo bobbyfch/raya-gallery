@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🌑 Bar bawah mode gelap kini sepekat top bar, tidak lagi abu terang tembus foto.
 - 👤 Dialog Avatar: grid 3 per baris disambung tanpa label kategori; foto sendiri jadi sel lingkaran di dalam grid.
 - 🧩 Berkas SVG kini tampil sebagai gambar vektor tajam di grid dan viewer (AndroidSVG, tanpa script/resource eksternal), bukan tile ekstensi.
 - 🖨️ Menu foto dilengkapi standar galeri: Jadikan foto kontak dan Cetak, di samping wallpaper bertujuan eksplisit.
