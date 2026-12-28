@@ -192,7 +192,7 @@ internal fun AvatarPickerSections(
         }
         add(RayaPersona.You to selectedMode)
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
         cells.chunked(3).forEach { rowCells ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 rowCells.forEach { (persona, mode) ->
@@ -211,7 +211,7 @@ internal fun AvatarPickerSections(
                                 onPick = { onPick(persona, mode) },
                                 hapticsEnabled = hapticsEnabled,
                                 hapticIntensity = hapticIntensity,
-                                circle = 56.dp,
+                                circle = 52.dp,
                             )
                         }
                     }
@@ -235,7 +235,7 @@ private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
             .padding(vertical = Bloom.fine),
     ) {
         Box(
-            Modifier.size(56.dp).clip(CircleShape)
+            Modifier.size(52.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (selected) Modifier.border(
@@ -297,7 +297,7 @@ private fun AvatarChoiceTile(
                 this.selected = selected
                 contentDescription = description
             }
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
             Box(contentAlignment = Alignment.Center) {
@@ -319,7 +319,7 @@ private fun AvatarChoiceTile(
                     )
                 }
                 val scale by animateFloatAsState(
-                    targetValue = if (selected && motion == MotionMode.Penuh) 1.08f else 1f,
+                    targetValue = 1f,
                     animationSpec = tween(220, easing = FastOutSlowInEasing),
                     label = "avatarSelectScale",
                 )

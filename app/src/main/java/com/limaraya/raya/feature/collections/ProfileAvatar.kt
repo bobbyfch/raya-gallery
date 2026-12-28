@@ -328,7 +328,7 @@ internal fun ProfileSettingsCard(
                 Text(
                     state.name.ifEmpty { persona.label },
                     Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -414,12 +414,12 @@ private fun ProfileEditDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Pratinjau hidup di tengah: persis lingkaran yang tampil.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Bloom.step),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
                 ) {
                     Box(
-                        Modifier.size(56.dp).clip(CircleShape)
+                        Modifier.size(48.dp).clip(CircleShape)
                             .border(3.dp, personaRingColor(draftPersona), CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
@@ -433,16 +433,16 @@ private fun ProfileEditDialog(
                                     .crossfade(false)
                                     .build(),
                                 contentDescription = null,
-                                modifier = Modifier.size(50.dp).clip(CircleShape),
+                                modifier = Modifier.size(42.dp).clip(CircleShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
-                            PersonaAvatarCircle(draftPersona, 50.dp, draftMode)
+                            PersonaAvatarCircle(draftPersona, 42.dp, draftMode)
                         }
                     }
                     Text(
                         draftName.trim().ifEmpty { draftPersona.label },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
