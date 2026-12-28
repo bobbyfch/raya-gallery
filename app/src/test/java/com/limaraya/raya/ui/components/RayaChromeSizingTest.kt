@@ -80,7 +80,7 @@ class RayaChromeSizingTest {
         assertEquals(0.dp, DockGeometry.capsuleVerticalPadding)
         // Indikator pill 56x32 + gap 2 + label 11sp di dalam bar 64dp.
         assertEquals(24.dp, DockGeometry.icon)
-        assertEquals(11f, DockGeometry.labelFontSizeSp)
+        assertEquals(12f, DockGeometry.labelFontSizeSp)
         assertEquals(56.dp, DockGeometry.indicatorWidth)
         assertEquals(32.dp, DockGeometry.indicatorHeight)
         // Rail anatomy unchanged: 72dp rail, 56x32dp indicator behind
