@@ -123,7 +123,7 @@ class RayaSettingsTest {
         assertTrue(s.swipeBetweenTabs)
         assertEquals(1f, s.swipeDownSensitivity)
         assertEquals(DoubleTapAction.Favorit, s.doubleTapAction)
-        assertEquals(SlideshowStyle.GentlePan, s.slideshowStyle)
+        assertEquals(SlideshowStyle.PhotoPrints, s.slideshowStyle)
         assertFalse(s.showFilmstrip)
         assertFalse(s.infoPanelDefault)
         assertEquals(6f, s.maxZoom)
