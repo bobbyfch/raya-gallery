@@ -1883,7 +1883,7 @@ private fun RootCollectionTile(
             contentAlignment = Alignment.Center) {
             if (cover != null) MediaThumb(cover, modifier = Modifier.fillMaxSize(), contentDescription = null,
                 cornerRadius = 0, showDurationBadge = false, animateGif = false)
-            else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(26.dp), tint = colors.onSurfaceVariant)
+            else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(Bloom.icon), tint = colors.onSurfaceVariant)
             if (badge != null && !selecting) Surface(Modifier.align(Alignment.TopStart).padding(5.dp),
                 shape = CircleShape, color = colors.primaryContainer) {
                 Text(badge, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1934,7 +1934,7 @@ private fun CollectionTile(
             if (cover != null) MediaThumb(
                 cover, modifier = Modifier.fillMaxSize(), contentDescription = null,
                 cornerRadius = 0, showDurationBadge = false, animateGif = false,
-            ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(26.dp), tint = colors.onSurfaceVariant)
+            ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(Bloom.icon), tint = colors.onSurfaceVariant)
         }
         RayaCardCaption(name, subtitle)
     }

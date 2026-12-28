@@ -114,6 +114,35 @@ fun launchWallpaperCrop(context: Context, uri: Uri): Boolean = runCatching {
  * hasil layar kunci sesudahnya; itu di luar kendali API resmi.
  */
 
+
+/** Putar bitmap sesuai EXIF agar wallpaper/cetak tidak menyamping. */
+private fun orientBitmap(
+    context: Context, uri: Uri, bitmap: android.graphics.Bitmap,
+): android.graphics.Bitmap {
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use {
+            androidx.exifinterface.media.ExifInterface(it).getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
+            )
+        }
+    }.getOrNull() ?: return bitmap
+    val matrix = android.graphics.Matrix()
+    when (orientation) {
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        else -> return bitmap
+    }
+    val rotated = android.graphics.Bitmap.createBitmap(
+        bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true,
+    )
+    if (rotated != bitmap) bitmap.recycle()
+    return rotated
+}
+
 internal suspend fun setWallpaperDirect(
     context: Context,
     uri: Uri,
@@ -136,12 +165,13 @@ internal suspend fun setWallpaperDirect(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
             android.graphics.BitmapFactory.decodeStream(
                 it, null,
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
             )
         } ?: return@runCatching false
+        val bitmap = orientBitmap(context, uri, decoded)
         try {
             val metrics = context.resources.displayMetrics
             val aspect = metrics.widthPixels.toFloat() / metrics.heightPixels
@@ -363,12 +393,13 @@ fun printPhoto(context: Context, uri: Uri, jobName: String): Boolean = runCatchi
                 while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 4096) {
                     sample *= 2
                 }
-                val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                val decoded = context.contentResolver.openInputStream(uri)?.use {
                     android.graphics.BitmapFactory.decodeStream(
                         it, null,
                         android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
                     )
                 } ?: return@runCatching false
+                val bitmap = orientBitmap(context, uri, decoded)
                 val document = android.graphics.pdf.PdfDocument()
                 val page = document.startPage(
                     android.graphics.pdf.PdfDocument.PageInfo.Builder(

@@ -753,7 +753,7 @@ private fun AlbumCell(
         ) {
             val cover = resolvedCover
             if (cover == null) {
-                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(Bloom.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val previewSize = coverPolicy.settledSize
                 MediaThumb(
@@ -1339,7 +1339,7 @@ internal fun AlbumCoverPickerSheet(
                                             RayaIcon(
                                                 R.drawable.ic_raya_check_regular,
                                                 t("Current cover", "Sampul saat ini"),
-                                                Modifier.size(15.dp),
+                                                Modifier.size(Bloom.smallIcon),
                                                 tint = MaterialTheme.colorScheme.onPrimary,
                                             )
                                         }

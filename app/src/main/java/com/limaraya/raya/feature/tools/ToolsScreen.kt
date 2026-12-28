@@ -455,7 +455,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
             ) {
                 Text(t("Privacy scan", "Cek privasi"), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, close, Modifier.size(22.dp)) }
+                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, close, Modifier.size(Bloom.icon)) }
             }
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds().verticalScroll(rememberScrollState()),

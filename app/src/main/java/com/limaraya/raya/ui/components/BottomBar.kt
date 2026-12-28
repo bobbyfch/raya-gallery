@@ -121,7 +121,7 @@ val BottomBarHeightLarge: Dp = 72.dp
 /**
  * Geometri bar rata tepi, satu sumber untuk bar, indikator, ripple,
  * dan target sentuh. Di 390dp: bar 390x64dp sudut nol, item 78dp,
- * indikator aktif pill 56x32dp di belakang ikon 24dp, label 11sp di
+ * indikator aktif pill 56x32dp di belakang ikon 24dp, label 12sp di
  * bawahnya — anatomi ShortNavigationBar M3 Expressive, bukan titik
  * kecil yang hilang di atas glass. Rail memakai indikator yang sama.
  */
@@ -136,8 +136,8 @@ internal object DockGeometry {
     val indicatorHeight = 32.dp
     val icon = 24.dp
     val iconLabelGap = 2.dp
-    /** Label bar 11sp = labelSmall; diskalakan mengikuti preferensi font. */
-    const val labelFontSizeSp = 11f
+    /** Label bar 12sp standar navigasi; diskalakan mengikuti preferensi font. */
+    const val labelFontSizeSp = 12f
     const val labelLineHeightRatio = 1.2f
     // Rail anatomy (M3 navigation rail): indikator 56x32dp di belakang
     // ikon saja, label di bawahnya. Item 52dp, compact 48dp.
@@ -189,7 +189,7 @@ private fun effectiveChromeFontScale(): Float =
     androidx.compose.ui.platform.LocalDensity.current.fontScale *
         (MaterialTheme.typography.labelSmall.fontSize.value / 11f)
 
-/** Ukuran label dock mengikuti skala font aplikasi (labelSmall 11sp = 1x). */
+/** Ukuran label dock mengikuti skala font aplikasi (labelSmall 11sp = 1x, lantai 12sp). */
 @Composable
 internal fun dockLabelFontSizeSp(): Float =
     DockGeometry.labelFontSizeSp *

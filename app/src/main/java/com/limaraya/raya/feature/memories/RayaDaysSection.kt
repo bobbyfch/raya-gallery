@@ -715,7 +715,7 @@ private fun DayRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (captures.all.isNotEmpty()) {
+        if (showCaptures && captures.all.isNotEmpty()) {
             IconButton(onClick = { onOpen(captures.all, captures.all.first()) }) {
                 RayaIcon(R.drawable.ic_raya_images_light, t("View photos", "Lihat foto"))
             }

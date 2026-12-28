@@ -195,9 +195,11 @@ internal fun ProfileDrawerContent(
     val persona = currentAvatarIdentity(
         avatarSlug = if (state.ownPhoto) null else state.shownBuiltin,
     )
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(bottom = 72.dp),
     ) {
         // Kepala drawer ala X: avatar 52, nama, satu baris subjudul
         // pendek. Kemarin avatar 64 + subjudul dua baris + baris menu
@@ -238,9 +240,11 @@ internal fun ProfileDrawerContent(
         DrawerRow(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"), onOpenSettings)
         // Kiri bawah ala X: satu tombol terang/gelap, bukan menu tema
         // penuh. Pilihan Sistem/AMOLED tetap di Pengaturan > Tampilan.
-        Spacer(Modifier.weight(1f))
+    }
         Row(
-            Modifier.clip(RoundedCornerShape(50))
+            Modifier.align(Alignment.BottomStart)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(role = Role.Button, onClick = onToggleTheme)
                 .semantics {
@@ -271,7 +275,7 @@ private fun DrawerRow(icon: Int, label: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        RayaIcon(icon, null, Modifier.size(22.dp))
+        RayaIcon(icon, null, Modifier.size(Bloom.icon))
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,

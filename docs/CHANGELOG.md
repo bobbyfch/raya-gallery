@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🔍 Audit menyeluruh semua halaman dan flyout: toggle tema drawer nempel kiri bawah, ikon satu token, label bar 12sp, copy privasi akurat, wallpaper/cetak menghormati orientasi EXIF.
 - ✨ Liquid glass bar bawah memakai nilai standar Haze Regular dengan tint rendah, tanpa border putih.
 - 🖼️ Pratinjau wallpaper bisa digeser dan di-zoom sebelum pasang; pemasangan decode terbatas agar tidak crash di OEM. Scrollbar popup/dropdown lebih halus dan konsisten, dialog Avatar muat tanpa scroll.
 - 🌑 Bar bawah mode gelap kini sepekat top bar, tidak lagi abu terang tembus foto.

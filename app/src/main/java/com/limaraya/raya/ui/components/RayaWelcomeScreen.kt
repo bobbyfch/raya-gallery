@@ -176,7 +176,7 @@ internal fun RayaWelcomeScreen(
                 )
                 Text(
                     t("Person, pet, or your own. Change anytime in Settings.",
-                        "Orang, pet, tumbuhan, atau punyamu sendiri. Bisa diganti kapan pun di Pengaturan."),
+                        "Orang, pet, atau punyamu sendiri. Bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )

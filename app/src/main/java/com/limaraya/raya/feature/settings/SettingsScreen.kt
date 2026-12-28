@@ -926,7 +926,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                t("Raya uses the network only for app updates.", "Raya memakai jaringan hanya untuk pembaruan."),
+                                t("Raya uses the network only for app updates and the holiday list. No photos or personal data are sent.", "Raya memakai jaringan hanya untuk pembaruan aplikasi dan daftar hari besar. Tidak ada foto atau data pribadi yang dikirim."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -942,7 +942,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     val categoryScroll = rememberLazyListState()
     val sectionScroll = key(openSectionId) { rememberLazyListState() }
     val settingsScroll = if (subpage) sectionScroll else categoryScroll
-    val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (s.highContrast) .72f else .38f)
+    val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (s.highContrast) .72f else .32f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         // List-detail from 760dp (tablet portrait/landscape and the
@@ -1031,7 +1031,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     val track = (size.height - 12.dp.toPx()).coerceAtLeast(1f)
                     val thumb = (track * viewport / total).coerceIn(minOf(28.dp.toPx(), track), track)
                     val offset = (info.scrollOffset.toFloat() / (total - viewport)).coerceIn(0f, 1f) * (track - thumb)
-                    val stroke = 3.dp.toPx()
+                    val stroke = 2.dp.toPx()
                     drawRoundRect(thumbColor,
                         topLeft = Offset(if (rtl) 3.dp.toPx() else size.width - 6.dp.toPx(), 6.dp.toPx() + offset),
                         size = Size(stroke, thumb), cornerRadius = CornerRadius(stroke / 2, stroke / 2))
@@ -1039,7 +1039,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
             val categoryItems: LazyListScope.() -> Unit = {
                 // Kartu avatar di atas semua section. Ini kartu profil,
-                // bukan baris pengaturan: 41 baris tetap 43.
+                // bukan baris pengaturan; bentuk tetap 41 baris.
                 item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
                 // Cari pengaturan: 41 baris di 5 seksi, ketik untuk
                 // melompat ke barisnya tanpa hafal seksinya.

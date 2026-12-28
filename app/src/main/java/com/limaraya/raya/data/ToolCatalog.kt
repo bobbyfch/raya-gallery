@@ -60,7 +60,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Redact -> t("Hide private details", "Tutup detail pribadi")
             Wallpaper -> t("Fit photos to your screen", "Foto pas di layar")
             Story -> t("Slideshow and journal", "Slideshow dan jurnal")
-            Memories -> t("Collage, story, and zine", "Kolase, cerita, dan zine")
+            Memories -> t("Collage, story, and zine", "Hari besar dan kilas balik")
             Vault -> t("Locked on this device", "Terkunci di perangkat ini")
         }
 }
