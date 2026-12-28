@@ -472,7 +472,7 @@ data class RayaSettings(
                 swipeDownSensitivity = d.swipeDownSensitivity,
                 doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
                 slideshowSeconds = i("slideshowSeconds", d.slideshowSeconds).coerceIn(2, 15),
-                slideshowStyle = d.slideshowStyle,
+                slideshowStyle = e("slideshowStyle", d.slideshowStyle, SlideshowStyle.entries.toTypedArray()),
                 showFilmstrip = b("showFilmstrip", d.showFilmstrip),
                 infoPanelDefault = d.infoPanelDefault,
                 maxZoom = d.maxZoom,
@@ -544,7 +544,7 @@ enum class SettingsSection(val keys: Set<String>) {
         "highContrast", "largeTouchTargets", "motion",
     )),
     ViewerGerak(setOf(
-        "haptics", "slideshowSeconds", "autoplayVideoEnabledV2", "gifAutoplay",
+        "haptics", "slideshowSeconds", "slideshowStyle", "autoplayVideoEnabledV2", "gifAutoplay",
         "doubleTapAction", "showFilmstrip", "gifGridAutoplay",
     )),
     // Blokir screenshot seluruh app boleh direset; kunci app tidak pernah.
