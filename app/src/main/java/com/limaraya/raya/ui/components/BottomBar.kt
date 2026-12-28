@@ -861,9 +861,9 @@ private fun DockedActionBar(
                 },
             ),
     ) {
-        HorizontalDivider(
+        if (highContrast || opaque) HorizontalDivider(
             thickness = 0.5.dp,
-            color = palette.onSurface.copy(alpha = if (highContrast) 0.28f else 0.12f),
+            color = palette.onSurface.copy(alpha = 0.28f),
         )
         Box(Modifier.fillMaxWidth().height(height)) {
             content()

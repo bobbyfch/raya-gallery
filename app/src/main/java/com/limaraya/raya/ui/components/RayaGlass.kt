@@ -54,19 +54,15 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
             // Bar rata tepi ala X: sudut nol, tepi keras, tanpa outline
             // melayang. Garis rambut di atas bar digambar terpisah.
             shape(RoundedCornerShape(0.dp))
-            edgeSoftness(0.dp)
+            // Nilai standar GlassStyle.regular (blur 20dp, refraksi
+            // tepi 20dp) dibiarkan; yang membunuh rasa glass kemarin
+            // tint 0,90. Tint permukaan rendah ala standar liquid
+            // glass, tanpa rim/border putih (vonis Bobby 28 Des).
+            edgeSoftness(1.dp)
             edgeOutline(Color.Transparent, 0.dp)
+            rimHighlight(0f, 0.dp, 0f)
             backgroundColor(surface)
-            // Tint mengikuti token chrome yang sama dengan top bar
-            // (0,92 terang / 0,90 gelap): konten di belakang hanya
-            // bayangan lembut. Tint gelap 0,72 kemarin bikin bar abu
-            // terang tembus foto, tidak nempel ke latar nyaris hitam
-            // (vonis Bobby 28 Des 2026).
-            tint(surface.copy(alpha = if (dark) {
-                com.limaraya.raya.ui.theme.Bloom.chromeAlphaDark
-            } else {
-                com.limaraya.raya.ui.theme.Bloom.chromeAlpha
-            }))
+            tint(surface.copy(alpha = if (dark) 0.55f else 0.65f))
         }
     }
     return this.hazeGlass(

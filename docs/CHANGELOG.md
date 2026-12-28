@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- ✨ Liquid glass bar bawah memakai nilai standar Haze Regular dengan tint rendah, tanpa border putih.
 - 🖼️ Pratinjau wallpaper bisa digeser dan di-zoom sebelum pasang; pemasangan decode terbatas agar tidak crash di OEM. Scrollbar popup/dropdown lebih halus dan konsisten, dialog Avatar muat tanpa scroll.
 - 🌑 Bar bawah mode gelap kini sepekat top bar, tidak lagi abu terang tembus foto.
 - 👤 Dialog Avatar: grid 3 per baris disambung tanpa label kategori; foto sendiri jadi sel lingkaran di dalam grid.
