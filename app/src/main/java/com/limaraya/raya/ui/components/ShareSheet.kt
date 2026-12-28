@@ -222,7 +222,8 @@ private fun ShareSheetContent(
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var confirmOriginal by remember { mutableStateOf(false) }
-    val voidSession = remember(mode) { VoidPreviewSession() }
+    var voidAttempt by remember(mode) { mutableIntStateOf(0) }
+    val voidSession = remember(mode, voidAttempt) { VoidPreviewSession() }
     DisposableEffect(voidSession) { onDispose { voidSession.close() } }
     var voidPreview by remember(mode) { mutableStateOf<VoidPreviewSummary?>(null) }
     var voidDone by remember(mode) { mutableIntStateOf(0) }
@@ -420,7 +421,7 @@ private fun ShareSheetContent(
             RayaPrimaryButton(
                 label = when {
                     busy -> t("Cleaning…", "Membersihkan…")
-                    mode == ShareMode.AmanPlus && (voidFailure || voidPreview?.verified == 0) -> t("Done", "Selesai")
+                    mode == ShareMode.AmanPlus && (voidFailure || voidPreview?.verified == 0) -> t("Retry preview", "Coba tinjau lagi")
                     mode == ShareMode.AmanPlus && voidPreview != null -> t("Share ${voidPreview?.verified} copies", "Bagikan ${voidPreview?.verified} salinan")
                     mode == ShareMode.AmanPlus -> t("Preview copies", "Tinjau salinan")
                     prepared != null -> t("Share prepared copies", "Bagikan salinan siap")
@@ -434,7 +435,10 @@ private fun ShareSheetContent(
                     if (mode == ShareMode.AmanPlus) {
                         val reviewed = voidPreview
                         if (voidFailure || reviewed?.verified == 0) {
-                            onDismiss()
+                            voidFailure = false
+                            voidPreview = null
+                            status = null
+                            voidAttempt++
                         } else if (reviewed != null) {
                             val targets = previewShareTargets(context, voidSession)
                             if (targets.uris.size == reviewed.verified &&

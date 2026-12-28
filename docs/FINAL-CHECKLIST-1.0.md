@@ -32,9 +32,9 @@ Status: **[V]** terverifikasi kode/CI · **[D]** vonis perangkat POCO F6 ·
 - [V] Ikon token 24/20dp, stroke 2.0, font Cal Sans/Kala, warna publik enam
 - [V] Dark/light/AMOLED/kontras tinggi, gerak penuh/ringan/mati
 - [S] Kontrak back tiap sheet belum satu pintu
-- [S] Anatomi aksi video vs foto belum sepenuhnya sama
-- [S] ShareSheet belum tombol coba lagi; feedback simpan avatar optimistis
-- [S] Ikon Cari header Momen menduplikasi tab Cari, keputusan Bobby
+- [V] Favorit video ada di bar bawah sama seperti foto
+- [V] ShareSheet gagal kini tombol coba tinjau lagi dengan sesi baru
+- [V] Pill Cari Momen affordance pencarian cepat, tab Cari tetap pencarian penuh
 
 ## Backend & data
 - [V] Lokal-first, MediaStore, tanpa cloud, tanpa akun
