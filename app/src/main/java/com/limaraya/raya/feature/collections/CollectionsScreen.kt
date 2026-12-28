@@ -67,7 +67,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import com.limaraya.raya.ui.components.RayaDropdownMenu

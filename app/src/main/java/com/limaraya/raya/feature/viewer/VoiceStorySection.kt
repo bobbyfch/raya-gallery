@@ -55,7 +55,7 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.voiceStorySource
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers

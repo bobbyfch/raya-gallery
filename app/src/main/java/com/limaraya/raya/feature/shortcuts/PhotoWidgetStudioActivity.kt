@@ -45,7 +45,7 @@ import com.limaraya.raya.AppLockScreen
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.MediaThumb
-import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.rippleClip

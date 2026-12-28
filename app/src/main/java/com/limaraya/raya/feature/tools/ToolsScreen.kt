@@ -1,5 +1,5 @@
 package com.limaraya.raya.feature.tools
-import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.TextButton
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.RayaDropdownMenu
