@@ -10,6 +10,17 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import com.limaraya.raya.data.MediaItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 
 fun trashRequest(context: Context, items: List<MediaItem>, trash: Boolean): IntentSenderRequest? {
     if (items.isEmpty()) return null
@@ -107,20 +118,50 @@ internal suspend fun setWallpaperDirect(
     context: Context,
     uri: Uri,
     destination: com.limaraya.raya.data.WallpaperDestination,
+    zoom: Float = 1f,
+    panX: Float = 0f,
+    panY: Float = 0f,
 ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    // Decode terbatas lalu setBitmap: setStream berkas raksasa/SVG
+    // bisa membuat layanan wallpaper OEM (HyperOS) crash/menolak.
     runCatching {
         val manager = android.app.WallpaperManager.getInstance(context)
         if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) {
             return@runCatching false
         }
-        val stream = context.contentResolver.openInputStream(uri) ?: return@runCatching false
-        val id = stream.use {
-            manager.setStream(
-                it, null, true,
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
+        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(
+                it, null,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+        } ?: return@runCatching false
+        try {
+            val metrics = context.resources.displayMetrics
+            val aspect = metrics.widthPixels.toFloat() / metrics.heightPixels
+            val cropW = minOf(bitmap.width, (bitmap.height * aspect / zoom).toInt())
+                .coerceAtLeast(1)
+            val cropH = minOf(bitmap.height, (cropW / aspect).toInt()).coerceAtLeast(1)
+            val left = ((bitmap.width - cropW) / 2f - panX * bitmap.width / 2f)
+                .toInt().coerceIn(0, bitmap.width - cropW)
+            val top = ((bitmap.height - cropH) / 2f - panY * bitmap.height / 2f)
+                .toInt().coerceIn(0, bitmap.height - cropH)
+            val id = manager.setBitmap(
+                bitmap,
+                android.graphics.Rect(left, top, left + cropW, top + cropH),
+                true,
                 com.limaraya.raya.data.wallpaperDestinationFlags(destination),
             )
+            id != 0
+        } finally {
+            bitmap.recycle()
         }
-        id != 0
     }.getOrDefault(false)
 }
 
@@ -139,16 +180,32 @@ fun openAppSettings(context: Context) {
 }
 
 /**
- * Dialog tujuan wallpaper: layar utama, layar kunci, keduanya, atau
- * potong di pemilih sistem. Tujuan eksplisit dipasang langsung agar
- * pilihan benar-benar ditepati; pemilih sistem tidak membawa tujuan.
+ * Pratinjau wallpaper: geser + zoom di bingkai rasio layar, pilih
+ * tujuan, baru pasang. Standar galeri sekarang, bukan pasang buta.
  */
 @androidx.compose.runtime.Composable
 internal fun WallpaperDestinationDialog(
+    uri: Uri,
     onDismiss: () -> Unit,
-    onDestination: (com.limaraya.raya.data.WallpaperDestination) -> Unit,
+    onDestination: (com.limaraya.raya.data.WallpaperDestination, Float, Float, Float) -> Unit,
     onSystemPicker: () -> Unit,
 ) {
+    var destination by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            com.limaraya.raya.data.WallpaperDestination.Both,
+        )
+    }
+    var zoom by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableFloatStateOf(1f)
+    }
+    var panX by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableFloatStateOf(0f)
+    }
+    var panY by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableFloatStateOf(0f)
+    }
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val aspect = config.screenWidthDp.toFloat() / config.screenHeightDp
     RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -158,19 +215,66 @@ internal fun WallpaperDestinationDialog(
         },
         text = {
             androidx.compose.foundation.layout.Column(
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f)),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement
+                    .spacedBy(androidx.compose.ui.unit.Dp(12f)),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             ) {
-                listOf(
-                    com.limaraya.raya.data.WallpaperDestination.Home to
-                        com.limaraya.raya.data.t("Home screen", "Layar utama"),
-                    com.limaraya.raya.data.WallpaperDestination.Lock to
-                        com.limaraya.raya.data.t("Lock screen", "Layar kunci"),
-                    com.limaraya.raya.data.WallpaperDestination.Both to
-                        com.limaraya.raya.data.t("Home and lock screen", "Layar utama dan kunci"),
-                ).forEach { (destination, label) ->
-                    androidx.compose.material3.TextButton(
-                        onClick = { onDestination(destination) },
-                    ) { androidx.compose.material3.Text(label) }
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier
+                        .height(androidx.compose.ui.unit.Dp(340f))
+                        .aspectRatio(aspect)
+                        .clip(
+                            androidx.compose.foundation.shape.RoundedCornerShape(
+                                androidx.compose.ui.unit.Dp(16f),
+                            ),
+                        )
+                        .background(
+                            androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        .pointerInput(Unit) { detectTransformGestures { _, pan, gestureZoom, _ ->
+                            zoom = (zoom * gestureZoom).coerceIn(1f, 4f)
+                            panX = (panX + pan.x / 600f).coerceIn(-1f, 1f)
+                            panY = (panY + pan.y / 600f).coerceIn(-1f, 1f)
+                        } },
+                ) {
+                    coil3.compose.AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = androidx.compose.ui.Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = zoom, scaleY = zoom,
+                                translationX = panX * 120f, translationY = panY * 120f,
+                            ),
+                    )
+                }
+                androidx.compose.material3.Text(
+                    com.limaraya.raya.data.t(
+                        "Drag to move, pinch to zoom",
+                        "Geser untuk memindah, cubit untuk zoom",
+                    ),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement
+                        .spacedBy(androidx.compose.ui.unit.Dp(8f)),
+                ) {
+                    listOf(
+                        com.limaraya.raya.data.WallpaperDestination.Home to
+                            com.limaraya.raya.data.t("Home", "Utama"),
+                        com.limaraya.raya.data.WallpaperDestination.Lock to
+                            com.limaraya.raya.data.t("Lock", "Kunci"),
+                        com.limaraya.raya.data.WallpaperDestination.Both to
+                            com.limaraya.raya.data.t("Both", "Keduanya"),
+                    ).forEach { (dest, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = destination == dest,
+                            onClick = { destination = dest },
+                            label = { androidx.compose.material3.Text(label) },
+                        )
+                    }
                 }
                 androidx.compose.material3.TextButton(onClick = onSystemPicker) {
                     androidx.compose.material3.Text(
@@ -182,7 +286,15 @@ internal fun WallpaperDestinationDialog(
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = { onDestination(destination, zoom, panX, panY) },
+            ) {
+                androidx.compose.material3.Text(
+                    com.limaraya.raya.data.t("Set", "Pasang"),
+                )
+            }
+        },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onDismiss) {
                 androidx.compose.material3.Text(

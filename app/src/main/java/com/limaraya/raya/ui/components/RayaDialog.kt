@@ -61,7 +61,7 @@ internal fun Modifier.rayaScrollCue(scroll: ScrollState, color: Color): Modifier
         val inset = 6.dp.toPx()
         val track = (size.height - inset * 2f).coerceAtLeast(0f)
         if (track > 0f) {
-            val width = 3.dp.toPx()
+            val width = 2.dp.toPx()
             val thumb = (track * viewport.toFloat() / (viewport.toFloat() + range))
                 .coerceIn(minOf(18.dp.toPx(), track), track)
             val top = inset + (track - thumb) * (scroll.value.toFloat() / range).coerceIn(0f, 1f)
@@ -97,8 +97,8 @@ internal fun RayaAlertDialog(
     val accessibleText: @Composable (() -> Unit)? = if (text != null) {
         {
             Box(
-                Modifier.heightIn(max = (screenHeight - 232).coerceIn(96, 560).dp)
-                    .rayaScrollCue(bodyScroll, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .62f))
+                Modifier.heightIn(max = (screenHeight - 184).coerceIn(96, 640).dp)
+                    .rayaScrollCue(bodyScroll, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .32f))
                     .verticalScroll(bodyScroll),
             ) { text() }
         }
@@ -160,7 +160,7 @@ internal fun RayaDialog(
                     verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
                     Column(
                         Modifier.fillMaxWidth().weight(1f, fill = false)
-                            .rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .62f))
+                            .rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .32f))
                             .verticalScroll(scroll)
                     ) { titleAndMessage() }
                     Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) { actions() }
@@ -170,7 +170,7 @@ internal fun RayaDialog(
                 // not fit either. One clearly scrollable surface avoids clipping
                 // decisions and respects platform font scaling.
                 Column(
-                    Modifier.rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .62f))
+                    Modifier.rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .32f))
                         .verticalScroll(scroll).padding(Bloom.gutter),
                     verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
                 ) {

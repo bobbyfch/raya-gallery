@@ -426,12 +426,13 @@ internal fun InfoSheet(
                     if (sourceCurrent()) showWallpaper = true
                 }
                 if (showWallpaper) com.limaraya.raya.ui.components.WallpaperDestinationDialog(
+                    uri = item.uri,
                     onDismiss = { showWallpaper = false },
-                    onDestination = { destination ->
+                    onDestination = { destination, zoom, panX, panY ->
                         showWallpaper = false
                         if (sourceCurrent()) scope.launch {
                             val ok = com.limaraya.raya.ui.components.setWallpaperDirect(
-                                context, item.uri, destination,
+                                context, item.uri, destination, zoom, panX, panY,
                             )
                             status = if (ok) t("Wallpaper set", "Wallpaper terpasang")
                             else t("Could not set wallpaper on this device", "Wallpaper tidak bisa dipasang di perangkat ini")

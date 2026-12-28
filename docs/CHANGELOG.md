@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🖼️ Pratinjau wallpaper bisa digeser dan di-zoom sebelum pasang; pemasangan decode terbatas agar tidak crash di OEM. Scrollbar popup/dropdown lebih halus dan konsisten, dialog Avatar muat tanpa scroll.
 - 🌑 Bar bawah mode gelap kini sepekat top bar, tidak lagi abu terang tembus foto.
 - 👤 Dialog Avatar: grid 3 per baris disambung tanpa label kategori; foto sendiri jadi sel lingkaran di dalam grid.
 - 🧩 Berkas SVG kini tampil sebagai gambar vektor tajam di grid dan viewer (AndroidSVG, tanpa script/resource eksternal), bukan tile ekstensi.

@@ -406,7 +406,7 @@ private fun ProfileEditDialog(
         title = { Text("Avatar") },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(Bloom.gutter),
+                verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Pratinjau hidup di tengah: persis lingkaran yang tampil.
@@ -415,7 +415,7 @@ private fun ProfileEditDialog(
                     verticalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
                     Box(
-                        Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 56.dp else 72.dp).clip(CircleShape)
+                        Modifier.size(56.dp).clip(CircleShape)
                             .border(3.dp, personaRingColor(draftPersona), CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
@@ -429,11 +429,11 @@ private fun ProfileEditDialog(
                                     .crossfade(false)
                                     .build(),
                                 contentDescription = null,
-                                modifier = Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 50.dp else 66.dp).clip(CircleShape),
+                                modifier = Modifier.size(50.dp).clip(CircleShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
-                            PersonaAvatarCircle(draftPersona, if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 50.dp else 66.dp, draftMode)
+                            PersonaAvatarCircle(draftPersona, 50.dp, draftMode)
                         }
                     }
                     Text(

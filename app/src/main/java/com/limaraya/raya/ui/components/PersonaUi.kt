@@ -211,7 +211,7 @@ internal fun AvatarPickerSections(
                                 onPick = { onPick(persona, mode) },
                                 hapticsEnabled = hapticsEnabled,
                                 hapticIntensity = hapticIntensity,
-                                circle = 64.dp,
+                                circle = 56.dp,
                             )
                         }
                     }
@@ -235,7 +235,7 @@ private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
             .padding(vertical = Bloom.fine),
     ) {
         Box(
-            Modifier.size(64.dp).clip(CircleShape)
+            Modifier.size(56.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (selected) Modifier.border(

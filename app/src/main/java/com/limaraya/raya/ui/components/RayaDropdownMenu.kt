@@ -49,7 +49,7 @@ internal fun RayaDropdownMenu(
     // Preserve the platform's anchor and insets; wider content can wrap instead of
     // forcing two-column labels into a fixed 244dp menu at large text sizes.
     val bounds = rayaMenuBounds(window.screenWidthDp, window.screenHeightDp)
-    val indicator = palette.onSurfaceVariant.copy(alpha = 0.65f)
+    val indicator = palette.onSurfaceVariant.copy(alpha = 0.32f)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -62,7 +62,7 @@ internal fun RayaDropdownMenu(
                     val inset = 6.dp.toPx()
                     val track = (size.height - inset * 2f).coerceAtLeast(0f)
                     if (track > 0f) {
-                        val width = 3.dp.toPx()
+                        val width = 2.dp.toPx()
                         val thumb = (track * viewport.toFloat() / (viewport.toFloat() + range))
                             .coerceIn(minOf(18.dp.toPx(), track), track)
                         val top = inset + (track - thumb) * (scroll.value.toFloat() / range).coerceIn(0f, 1f)
@@ -75,7 +75,7 @@ internal fun RayaDropdownMenu(
         scrollState = scroll,
         offset = offset,
         shape = RoundedCornerShape(Bloom.panelRadius),
-        containerColor = palette.surface.copy(alpha = 0.94f),
+        containerColor = palette.surface.copy(alpha = 0.97f),
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
         border = BorderStroke(0.5.dp, palette.onSurface.copy(alpha = 0.10f)),

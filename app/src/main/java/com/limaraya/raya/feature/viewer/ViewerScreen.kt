@@ -1261,11 +1261,12 @@ fun ViewerScreen(
     }
     wallpaperFallback?.let { photo ->
         com.limaraya.raya.ui.components.WallpaperDestinationDialog(
+            uri = photo.uri,
             onDismiss = { wallpaperFallback = null },
-            onDestination = { destination ->
+            onDestination = { destination, zoom, panX, panY ->
                 wallpaperFallback = null
                 scope.launch {
-                    val ok = setWallpaperDirect(context, photo.uri, destination)
+                    val ok = setWallpaperDirect(context, photo.uri, destination, zoom, panX, panY)
                     Toast.makeText(context, if (ok)
                         t("Wallpaper set", "Wallpaper terpasang")
                     else t("Could not set wallpaper on this device", "Wallpaper tidak bisa dipasang di perangkat ini"),
