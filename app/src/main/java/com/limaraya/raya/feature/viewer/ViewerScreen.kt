@@ -952,7 +952,7 @@ fun ViewerScreen(
                                     RayaIcon(
                                         R.drawable.ic_raya_sliders_horizontal_regular,
                                         contentDescription = null,
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(Bloom.smallIcon),
                                     )
                                 },
                                 onClick = {
@@ -969,7 +969,7 @@ fun ViewerScreen(
                                     RayaIcon(
                                         R.drawable.ic_raya_device_mobile_light,
                                         contentDescription = null,
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(Bloom.smallIcon),
                                     )
                                 },
                                 onClick = {
@@ -985,7 +985,7 @@ fun ViewerScreen(
                                     RayaIcon(
                                         R.drawable.ic_raya_user_circle_light,
                                         contentDescription = null,
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(Bloom.smallIcon),
                                     )
                                 },
                                 onClick = {
@@ -1003,7 +1003,7 @@ fun ViewerScreen(
                                     RayaIcon(
                                         R.drawable.ic_raya_images_light,
                                         contentDescription = null,
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(Bloom.smallIcon),
                                     )
                                 },
                                 onClick = {
@@ -1056,7 +1056,7 @@ fun ViewerScreen(
                                 RayaIcon(
                                     R.drawable.ic_raya_arrow_square_out_regular,
                                     contentDescription = null,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(Bloom.smallIcon),
                                 )
                             },
                             onClick = {
@@ -1070,7 +1070,7 @@ fun ViewerScreen(
                                 RayaIcon(
                                     R.drawable.ic_raya_info_regular,
                                     contentDescription = null,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(Bloom.smallIcon),
                                 )
                             },
                             onClick = {
@@ -2956,7 +2956,7 @@ private fun VideoControl(
         onClick = onClick, enabled = enabled,
         modifier = Modifier.size(48.dp),
     ) {
-        RayaIcon(icon, label, Modifier.size(22.dp), tint = tint.copy(alpha = if (enabled) 1f else .45f))
+        RayaIcon(icon, label, Modifier.size(Bloom.icon), tint = tint.copy(alpha = if (enabled) 1f else .45f))
     }
 }
 

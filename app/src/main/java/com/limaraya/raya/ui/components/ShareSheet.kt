@@ -280,7 +280,7 @@ private fun ShareSheetContent(
         Column(
             Modifier
                 .fillMaxWidth()
-                .rayaScrollCue(scrollState, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .62f))
+                .rayaScrollCue(scrollState, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .32f))
                 .verticalScroll(scrollState)
                 .padding(horizontal = Bloom.gutter)
                 .padding(bottom = 28.dp),

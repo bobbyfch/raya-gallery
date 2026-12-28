@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🛡️ Sisir total lanjutan: guard sampah/hapus eksternal, guard draft info, ikon viewer satu token, scrollbar sheet satu anatomi.
 - 🔍 Audit menyeluruh semua halaman dan flyout: toggle tema drawer nempel kiri bawah, ikon satu token, label bar 12sp, copy privasi akurat, wallpaper/cetak menghormati orientasi EXIF.
 - ✨ Liquid glass bar bawah memakai nilai standar Haze Regular dengan tint rendah, tanpa border putih.
 - 🖼️ Pratinjau wallpaper bisa digeser dan di-zoom sebelum pasang; pemasangan decode terbatas agar tidak crash di OEM. Scrollbar popup/dropdown lebih halus dan konsisten, dialog Avatar muat tanpa scroll.

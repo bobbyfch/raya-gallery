@@ -23,22 +23,28 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 
 fun trashRequest(context: Context, items: List<MediaItem>, trash: Boolean): IntentSenderRequest? {
-    if (items.isEmpty()) return null
-    val pending = MediaStore.createTrashRequest(
-        context.contentResolver,
-        items.map { it.uri },
-        trash,
-    )
-    return IntentSenderRequest.Builder(pending.intentSender).build()
+    val valid = items.filter { it.id >= 0 }
+    if (valid.isEmpty()) return null
+    return runCatching {
+        val pending = MediaStore.createTrashRequest(
+            context.contentResolver,
+            valid.map { it.uri },
+            trash,
+        )
+        IntentSenderRequest.Builder(pending.intentSender).build()
+    }.getOrNull()
 }
 
 fun deleteRequest(context: Context, items: List<MediaItem>): IntentSenderRequest? {
-    if (items.isEmpty()) return null
-    val pending = MediaStore.createDeleteRequest(
-        context.contentResolver,
-        items.map { it.uri },
-    )
-    return IntentSenderRequest.Builder(pending.intentSender).build()
+    val valid = items.filter { it.id >= 0 }
+    if (valid.isEmpty()) return null
+    return runCatching {
+        val pending = MediaStore.createDeleteRequest(
+            context.contentResolver,
+            valid.map { it.uri },
+        )
+        IntentSenderRequest.Builder(pending.intentSender).build()
+    }.getOrNull()
 }
 
 /**

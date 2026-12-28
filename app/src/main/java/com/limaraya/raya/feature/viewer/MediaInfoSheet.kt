@@ -363,18 +363,18 @@ internal fun InfoSheet(
                         if (item.id >= 0) {
                             HorizontalDivider()
                             FileMenuItem(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) {
-                                actionsOpen = false; action = FileInfoAction.Rename
+                                actionsOpen = false; leave { action = FileInfoAction.Rename }
                             }
                             FileMenuItem(R.drawable.ic_photo_album, t("Move or copy", "Pindah atau salin")) {
-                                actionsOpen = false; action = FileInfoAction.MoveCopy
+                                actionsOpen = false; leave { action = FileInfoAction.MoveCopy }
                             }
                             FileMenuItem(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) {
-                                actionsOpen = false; action = FileInfoAction.Today
+                                actionsOpen = false; leave { action = FileInfoAction.Today }
                             }
                             HorizontalDivider()
                             FileMenuItem(R.drawable.ic_archive, if (item.key in prefs.archived)
                                 t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan")) {
-                                actionsOpen = false; onToggleArchive()
+                                actionsOpen = false; leave { onToggleArchive() }
                             }
                             FileMenuItem(R.drawable.ic_delete, t("Move to trash", "Pindah ke sampah"), destructive = true) {
                                 actionsOpen = false; leave(onDelete)
