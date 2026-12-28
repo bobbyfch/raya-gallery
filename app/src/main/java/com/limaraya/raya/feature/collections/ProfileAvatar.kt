@@ -403,27 +403,7 @@ private fun ProfileEditDialog(
     }
     RayaAlertDialog(
         onDismissRequest = { cancel() },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        val launched = pickerHost?.launch(
-                            "profile-avatar", RayaDocumentKind.VisualImage) == true
-                        if (!launched) notice = t(
-                            "Photo picker is busy. Try again in a moment.",
-                            "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
-                    },
-                    modifier = Modifier.size(Bloom.target),
-                ) {
-                    RayaIcon(
-                        R.drawable.ic_raya_image_regular,
-                        t("Use my photo", "Pakai foto saya"),
-                        Modifier.size(Bloom.icon),
-                    )
-                }
-                Text("Avatar")
-            }
-        },
+        title = { Text("Avatar") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(Bloom.gutter),
@@ -474,6 +454,14 @@ private fun ProfileEditDialog(
                         draftOwnPhoto = picked == RayaPersona.You &&
                             state.store.hasAvatar() && !photoRemoved
                         if (picked == RayaPersona.You) matchColorPending = false
+                    },
+                    ownPhotoSelected = draftOwnPhoto,
+                    onOwnPhoto = {
+                        val launched = pickerHost?.launch(
+                            "profile-avatar", RayaDocumentKind.VisualImage) == true
+                        if (!launched) notice = t(
+                            "Photo picker is busy. Try again in a moment.",
+                            "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
                     },
                     youActions = {
                         if (draftOwnPhoto) {

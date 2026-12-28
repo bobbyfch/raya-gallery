@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 👤 Dialog Avatar: grid 3 per baris disambung tanpa label kategori; foto sendiri jadi sel lingkaran di dalam grid.
 - 🧩 Berkas SVG kini tampil sebagai gambar vektor tajam di grid dan viewer (AndroidSVG, tanpa script/resource eksternal), bukan tile ekstensi.
 - 🖨️ Menu foto dilengkapi standar galeri: Jadikan foto kontak dan Cetak, di samping wallpaper bertujuan eksplisit.
 - 🖼️ Wallpaper kini bertanya tujuan: Layar utama, Layar kunci, Layar utama dan kunci (dipasang langsung lewat flag resmi WallpaperManager agar pilihan ditepati di semua skin termasuk HyperOS), atau Potong di pemilih sistem. Saran wallpaper di Alat menghormati tujuan terpilih yang sama.

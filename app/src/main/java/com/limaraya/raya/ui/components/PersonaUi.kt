@@ -168,9 +168,10 @@ internal fun personaRingColor(persona: RayaPersona): Color {
 }
 
 /**
- * Pemilih avatar grid semua tanpa tab (vonis Bobby 28 Des 2026):
- * tiap koleksi satu baris lima member berlabel kecil, lalu Kamu.
- * Terpilih = cincin + centang persis satu ubin.
+ * Pemilih avatar grid 3 per baris disambung tanpa label kategori
+ * (vonis Bobby 28 Des 2026): sel foto sendiri lingkaran sejajar
+ * ubin lain, lalu Orang berlima, Pet berlima, Kamu. 12 sel =
+ * 4 baris persis. Terpilih = cincin + centang persis satu ubin.
  */
 @Composable
 internal fun AvatarPickerSections(
@@ -181,58 +182,79 @@ internal fun AvatarPickerSections(
     hapticsEnabled: Boolean = true,
     hapticIntensity: Int = 2,
     youActions: (@Composable () -> Unit)? = null,
+    ownPhotoSelected: Boolean = false,
+    onOwnPhoto: (() -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+    val cells = buildList {
+        if (onOwnPhoto != null) add(null to null)
         AvatarMode.offered.forEach { mode ->
-            Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-                Text(
-                    mode.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-                    RayaPersona.members.forEach { persona ->
-                        Box(Modifier.weight(1f)) {
+            RayaPersona.members.forEach { persona -> add(persona to mode) }
+        }
+        add(RayaPersona.You to selectedMode)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+        cells.chunked(3).forEach { rowCells ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                rowCells.forEach { (persona, mode) ->
+                    Box(Modifier.weight(1f)) {
+                        if (persona == null || mode == null) {
+                            OwnPhotoTile(
+                                selected = ownPhotoSelected,
+                                onPick = { onOwnPhoto?.invoke() },
+                            )
+                        } else {
                             AvatarChoiceTile(
                                 persona = persona,
                                 mode = mode,
-                                selected = persona == selectedPersona && mode == selectedMode,
+                                selected = !ownPhotoSelected &&
+                                    persona == selectedPersona && mode == selectedMode,
                                 onPick = { onPick(persona, mode) },
                                 hapticsEnabled = hapticsEnabled,
                                 hapticIntensity = hapticIntensity,
-                                circle = 52.dp,
+                                circle = 64.dp,
                             )
                         }
                     }
                 }
+                repeat(3 - rowCells.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-            verticalAlignment = Alignment.CenterVertically,
+        if (youActions != null) youActions()
+    }
+}
+
+/** Sel foto sendiri: lingkaran ikon gambar, sejajar ubin avatar. */
+@Composable
+private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
+        modifier = Modifier.fillMaxWidth()
+            .clickable(role = Role.RadioButton, onClick = onPick)
+            .semantics { this.selected = selected }
+            .padding(vertical = Bloom.fine),
+    ) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (selected) Modifier.border(
+                        3.dp, MaterialTheme.colorScheme.primary, CircleShape,
+                    ) else Modifier,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.weight(1f)) {
-                AvatarChoiceTile(
-                    persona = RayaPersona.You,
-                    mode = selectedMode,
-                    selected = selectedPersona == RayaPersona.You,
-                    onPick = { onPick(RayaPersona.You, selectedMode) },
-                    hapticsEnabled = hapticsEnabled,
-                    hapticIntensity = hapticIntensity,
-                    circle = 52.dp,
-                )
-            }
-            if (youActions != null) {
-                Column(
-                    Modifier.weight(4f),
-                    verticalArrangement = Arrangement.spacedBy(Bloom.fine),
-                ) { youActions() }
-            } else {
-                Spacer(Modifier.weight(4f))
-            }
+            RayaIcon(
+                R.drawable.ic_raya_image_regular,
+                t("Use my photo", "Pakai foto saya"),
+                Modifier.size(Bloom.icon),
+            )
         }
+        Text(
+            t("My photo", "Foto saya"),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
