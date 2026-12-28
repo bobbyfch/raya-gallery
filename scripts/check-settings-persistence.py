@@ -20,8 +20,23 @@ for kt in (ROOT / "app/src/main/java").rglob("*.kt"):
     if kt.name == "SettingsScreen.kt":
         offered |= set(re.findall(r"copy\((\w+) =", text)) - {"alpha"}
 
+# Functional consumer: offered field must be read outside Prefs/Settings,
+# or inside Prefs logic beyond serialization (e.g. saveSearchHistory gate).
+consumers = {}
+for kt in (ROOT / "app/src/main/java").rglob("*.kt"):
+    if kt.name == "SettingsScreen.kt":
+        continue
+    text = kt.read_text()
+    for field in offered:
+        if f".{field}" in text and not (kt.name == "Prefs.kt" and text.count(f".{field}") <= 1):
+            consumers.setdefault(field, []).append(kt.name)
+no_consumer = sorted(f for f in offered if f not in consumers)
+
 bad = sorted(offered & pinned)
 if bad:
     print("FAIL offered but pinned to default:", ", ".join(bad))
     sys.exit(1)
-print(f"settings persistence OK ({len(offered)} offered fields)")
+if no_consumer:
+    print("FAIL offered but no functional consumer:", ", ".join(no_consumer))
+    sys.exit(1)
+print(f"settings persistence+function OK ({len(offered)} offered fields)")
