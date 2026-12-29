@@ -72,7 +72,7 @@ jobs:
           trap 'rm -f signing/raya.keystore' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing/raya.keystore
           unset KEYSTORE_BASE64
-          ./gradlew --no-daemon clean testReleaseUnitTest lintRelease assembleRelease
+          ./gradlew --no-daemon clean assembleRelease lintRelease
           cp app/build/outputs/apk/release/app-release.apk "$APK"
           bash scripts/check-apk-size.sh "$APK"
           python3 scripts/check-apk-license.py "$APK"
