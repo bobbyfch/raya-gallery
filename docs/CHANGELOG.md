@@ -1,5 +1,11 @@
 # Raya Gallery
 
+## v1.0.2 — Smoother browsing
+
+- 🌼 AI and Cleanup take turns and resume their saved progress.
+- ⚡ Background indexing steps aside while you browse or edit; the open review screen can scan at a gentler pace.
+- 🔋 Automatic work respects low battery, power saver and low storage, with fewer progress updates.
+
 ## v1.0.1 — Scanning & Cleanup
 
 - 🌼 AI sources and Cleanup can run independently, remember progress and resume without starting from zero.

@@ -6,9 +6,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -270,17 +267,9 @@ internal object AiCollectionsCache {
                 true,
             )
         }
-        // Hash pertama satu-satunya kerja O(n) yang tak terhindarkan;
-        // bagi ke beberapa core, urutan hasil tetap urutan pustaka.
-        val sources = if (visible.size < 8_192) {
-            visible.map(::sourceOf)
-        } else coroutineScope {
-            val chunks = (visible.size / 4_096).coerceIn(2, 3)
-            val chunkSize = (visible.size + chunks - 1) / chunks
-            visible.chunked(chunkSize)
-                .map { chunk -> async(Dispatchers.Default) { chunk.map(::sourceOf) } }
-                .awaitAll().flatten()
-        }
+        // Keep the first revision pass on one CPU lane rather than
+        // competing with image decoding and Compose on several cores.
+        val sources = visible.map(::sourceOf)
         lock.withLock {
             sourcesEntry = SourcesEntry(WeakReference(items), volumes, versions, sources)
         }

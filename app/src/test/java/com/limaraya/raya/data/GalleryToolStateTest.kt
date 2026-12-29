@@ -12,6 +12,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GalleryToolStateTest {
+    @Test fun scanBudgetProtectsBrowsingAndOnlyRunsDemandedPhase() {
+        val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
+        val allowed = { phase: com.limaraya.raya.feature.collections.AutoScanPhase,
+            visible: Boolean, demand: com.limaraya.raya.feature.collections.AutoScanPhase?, saver: Boolean ->
+            com.limaraya.raya.feature.collections.scanAllowed(phase, visible, demand, saver)
+        }
+        assertFalse(allowed(ai, true, null, false))
+        assertFalse(allowed(smart, true, ai, false))
+        assertTrue(allowed(ai, true, ai, false))
+        assertTrue(allowed(smart, false, null, false))
+        assertFalse(allowed(ai, false, null, true))
+    }
+
+    @Test fun scanBudgetKeepsNewestReviewAndOnePermit() {
+        val budget = com.limaraya.raya.feature.collections.AutoScanBudget
+        val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
+        budget.appVisible = true
+        budget.reviewHostActive = true
+        val old = budget.enter(ai)
+        val current = budget.enter(smart)
+        try {
+            budget.leave(old)
+            assertTrue(budget.allows(smart, false))
+            assertFalse(budget.allows(ai, false))
+            assertTrue(budget.permit.tryLock())
+            try { assertFalse(budget.permit.tryLock()) }
+            finally { budget.permit.unlock() }
+        } finally {
+            budget.leave(current)
+            budget.reviewHostActive = false
+            budget.appVisible = false
+        }
+    }
+
     @Test fun weakMediaStoreRevisionsWorkWithoutPersistingAcrossUntrustedEpochs() {
         assertEquals("epoch", scanRevisionEpoch("epoch", 0, 100, 120, "process-a"))
         assertEquals("epoch", scanRevisionEpoch("epoch", 1, 0, 0, "process-b"))

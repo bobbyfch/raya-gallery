@@ -495,7 +495,10 @@ private fun readExifFacts(context: Context, item: MediaItem): Triple<String?, Bo
 }
 
 /** Hash penuh hanya untuk kandidat ukuran+dimensi sama. */
-internal suspend fun exactFileHash(context: Context, item: MediaItem): String? =
+internal class ScanWorkDeferredException : Exception()
+
+internal suspend fun exactFileHash(context: Context, item: MediaItem,
+    shouldContinue: () -> Boolean = { true }): String? =
     runInterruptible(Dispatchers.IO) {
         try {
             context.contentResolver.openInputStream(item.uri)?.use { input ->
@@ -504,6 +507,7 @@ internal suspend fun exactFileHash(context: Context, item: MediaItem): String? =
                 var received = 0L
                 while (true) {
                     if (Thread.currentThread().isInterrupted) throw CancellationException("Hash cancelled")
+                    if (!shouldContinue()) throw ScanWorkDeferredException()
                     val read = input.read(buffer)
                     if (read < 0) break
                     if (read == 0) {
@@ -522,6 +526,7 @@ internal suspend fun exactFileHash(context: Context, item: MediaItem): String? =
                 else digest.digest().joinToString("") { "%02x".format(it) }
             }
         } catch (e: CancellationException) { throw e }
+        catch (e: ScanWorkDeferredException) { throw e }
         catch (_: Exception) { null }
     }
 

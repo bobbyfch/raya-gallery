@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
+import android.os.PowerManager
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -36,6 +37,7 @@ import com.limaraya.raya.data.ObservedAiLabel
 import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.needsSmartScan
+import com.limaraya.raya.data.ScanWorkDeferredException
 import com.limaraya.raya.data.SmartInsight
 import com.limaraya.raya.data.SmartInsightsCache
 import com.limaraya.raya.data.exactCandidates
@@ -53,6 +55,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -69,6 +73,25 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal enum class AutoScanPhase { Ai, Smart }
 internal enum class AutoScanStatus { Idle, Queued, Running, Complete, Failed }
+
+// One heavy scanner at a time. Gallery browsing owns the foreground;
+// only the review screen's current phase may scan there.
+internal fun scanAllowed(phase: AutoScanPhase, appVisible: Boolean,
+    demanded: AutoScanPhase?, powerSave: Boolean): Boolean =
+    if (appVisible) demanded == phase else !powerSave
+
+internal object AutoScanBudget {
+    val permit = Mutex()
+    @Volatile var appVisible = false
+    @Volatile var reviewHostActive = false
+    @Volatile private var demand: Pair<Any, AutoScanPhase>? = null
+    @Synchronized fun enter(phase: AutoScanPhase): Any = Any().also { demand = it to phase }
+    @Synchronized fun leave(token: Any) {
+        if (demand?.first === token) demand = null
+    }
+    fun allows(phase: AutoScanPhase, powerSave: Boolean) =
+        scanAllowed(phase, appVisible, if (reviewHostActive) demand?.second else null, powerSave)
+}
 
 internal fun scanWorkName(phase: AutoScanPhase): String =
     if (phase == AutoScanPhase.Ai) "raya-auto-collections-ai" else "raya-auto-collections-smart"
@@ -90,9 +113,9 @@ internal object AutoCollectionsState {
     fun progressFor(phase: AutoScanPhase) = if (phase == AutoScanPhase.Ai) aiProgress else smartProgress
     fun statusFor(phase: AutoScanPhase) = if (phase == AutoScanPhase.Ai) aiStatus else smartStatus
     private val owners = mutableMapOf<AutoScanPhase, java.util.UUID>()
-    @Synchronized fun start(phase: AutoScanPhase, id: java.util.UUID) {
+    @Synchronized fun start(phase: AutoScanPhase, id: java.util.UUID, status: AutoScanStatus = AutoScanStatus.Running) {
         owners[phase] = id
-        statusFor(phase).value = AutoScanStatus.Running
+        statusFor(phase).value = status
     }
     @Synchronized fun update(phase: AutoScanPhase, id: java.util.UUID, status: AutoScanStatus) {
         if (owners[phase] == id) statusFor(phase).value = status
@@ -257,7 +280,7 @@ internal object AutoCollections {
     /** A screen-specific request is explicit; passive refreshes obey preferences. */
     fun enqueue(context: Context, only: AutoScanPhase? = null) {
         if (isPaused(context)) return
-        enqueueInternal(context, only, 0, explicit = only != null)
+        enqueueInternal(context, only, 0, explicit = only != null, restartQueued = only != null)
     }
 
     private fun enqueueInternal(context: Context, only: AutoScanPhase?,
@@ -275,6 +298,8 @@ internal object AutoCollections {
                 .setInputData(workDataOf(KEY_ONLY to phase.name, KEY_EXPLICIT to explicit))
                 .setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(!explicit)
+                    .setRequiresStorageNotLow(true).build())
                 .build()
             manager.enqueueUniqueWork(scanWorkName(phase),
                 if (restartQueued && !running) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
@@ -361,6 +386,10 @@ class AutoCollectionsWorker(
     private var foregroundStarted = false
     private var lastNotificationMs = 0L
     private var sliceStartedMs = 0L
+    private var lastProgressMs = 0L
+    private var lastPowerCheckMs = -1_000L
+    private var powerSave = false
+    private var permitAcquired = false
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         foregroundInfo(AutoScanProgress(phase ?: AutoScanPhase.Ai, 0, 0))
@@ -369,7 +398,7 @@ class AutoCollectionsWorker(
         val context = applicationContext
         val only = phase
         val explicit = inputData.getBoolean(AutoCollections.KEY_EXPLICIT, false)
-        only?.let { AutoCollectionsState.start(it, id) }
+        only?.let { AutoCollectionsState.start(it, id, AutoScanStatus.Queued) }
         return try {
             val prefs = PrefsStore(context).prefs.first()
             I18n.mode = prefs.settings.language
@@ -384,6 +413,14 @@ class AutoCollectionsWorker(
                 AutoCollections.enqueue(context)
                 return Result.success()
             }
+            // Avoid even a MediaStore query while browsing. The separate
+            // durable phase names still preserve each request across process death.
+            if (!canContinue(only) || !AutoScanBudget.permit.tryLock()) {
+                return Result.retry()
+            }
+            permitAcquired = true
+            if (!canContinue(only)) return Result.retry()
+            AutoCollectionsState.update(only, id, AutoScanStatus.Running)
             sliceStartedMs = SystemClock.elapsedRealtime()
             publish(AutoScanProgress(only, 0, 0))
             val library = MediaRepository.loadLibrary(context)
@@ -393,12 +430,19 @@ class AutoCollectionsWorker(
                     if (retry) AutoScanStatus.Queued else AutoScanStatus.Failed)
                 return if (retry) Result.retry() else Result.failure()
             }
+            if (!canContinue(only)) {
+                AutoCollectionsState.update(only, id, AutoScanStatus.Queued)
+                return Result.retry()
+            }
             val visible = library.items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
             val result = if (only == AutoScanPhase.Ai) scanAi(context, visible) else scanSmart(context, visible)
             AutoCollectionsState.update(only, id,
                 if (result.more) AutoScanStatus.Queued else AutoScanStatus.Complete)
             if (!result.more && result.didWork) notifyDone(context, only)
             if (result.more) Result.retry() else Result.success()
+        } catch (_: ScanWorkDeferredException) {
+            only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Queued) }
+            Result.retry()
         } catch (e: CancellationException) {
             only?.let {
                 AutoCollectionsState.update(it, id,
@@ -410,6 +454,7 @@ class AutoCollectionsWorker(
             Result.failure()
         } finally {
             only?.let { AutoCollectionsState.finish(it, id) }
+            if (permitAcquired) AutoScanBudget.permit.unlock()
         }
     }
 
@@ -419,7 +464,29 @@ class AutoCollectionsWorker(
     // foreground start is denied by an OEM or Android's quota policy.
     private fun sliceExpired() = SystemClock.elapsedRealtime() - sliceStartedMs >= 240_000L
 
+    private fun canContinue(phase: AutoScanPhase): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPowerCheckMs >= 1_000L) {
+            powerSave = applicationContext.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+            lastPowerCheckMs = now
+        }
+        return !AutoCollectionsState.paused.value && AutoScanBudget.allows(phase, powerSave)
+    }
+
+    private suspend fun pace(phase: AutoScanPhase, processed: Int) {
+        // Yield CPU and storage bandwidth, especially during a requested
+        // review in foreground. No busy polling of the UI thread.
+        if (AutoScanBudget.appVisible) delay(24L)
+        else if (processed % 8 == 0) delay(12L)
+        currentCoroutineContext().ensureActive()
+        if (!canContinue(phase)) throw ScanWorkDeferredException()
+    }
+
     private suspend fun publish(progress: AutoScanProgress) {
+        val tick = SystemClock.elapsedRealtime()
+        if (lastProgressMs != 0L && tick - lastProgressMs < 1_000L &&
+            progress.processed != progress.total) return
+        lastProgressMs = tick
         AutoCollectionsState.report(progress.phase, id, progress)
         if (!foregroundAttempted) {
             foregroundAttempted = true
@@ -556,6 +623,7 @@ class AutoCollectionsWorker(
             for (source in pending) {
                 currentCoroutineContext().ensureActive()
                 if (processed > total - pending.size && sliceExpired()) break
+                pace(AutoScanPhase.Ai, processed)
                 val label = try {
                     withTimeoutOrNull(30_000L) { readAiCollectionLabel(context, source.item) }
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -573,7 +641,7 @@ class AutoCollectionsWorker(
                 // Checkpoint lebih jarang: tiap checkpoint memicu bangun
                 // ulang indeks kartu/sheet, jadi 256 membuat pustaka 100k
                 // membayar ratusan pass O(n) untuk satu pemindaian.
-                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 10_000L) {
+                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 30_000L) {
                     checkpoint()
                     sinceCheckpoint = 0
                     lastCheckpointMs = SystemClock.elapsedRealtime()
@@ -618,6 +686,7 @@ class AutoCollectionsWorker(
             for (source in pending) {
                 currentCoroutineContext().ensureActive()
                 if (processed > total - pending.size && sliceExpired()) break
+                pace(AutoScanPhase.Smart, processed)
                 val existing = prepared.cached[source.revision]
                 var row = if (existing == null ||
                     (!source.item.isVideo && existing.dHash == null && !existing.visualAttempted)) {
@@ -629,7 +698,9 @@ class AutoCollectionsWorker(
                     )
                 } else existing
                 if (source.item.key in candidates && row.exactHash == null && !row.exactHashAttempted) {
-                    val hash = withTimeoutOrNull(90_000L) { exactFileHash(context, source.item) }
+                    val hash = withTimeoutOrNull(90_000L) {
+                        exactFileHash(context, source.item) { canContinue(AutoScanPhase.Smart) }
+                    }
                     row = row.copy(exactHash = hash, exactHashAttempted = true)
                 }
                 if (source.cacheable) updates[source.revision] = row
@@ -637,7 +708,7 @@ class AutoCollectionsWorker(
                 if (processed % 32 == 0 || processed == total || processed == total - pending.size + 1) {
                     publish(AutoScanProgress(AutoScanPhase.Smart, processed, total))
                 }
-                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 10_000L) {
+                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 30_000L) {
                     checkpoint()
                     sinceCheckpoint = 0
                     lastCheckpointMs = SystemClock.elapsedRealtime()

@@ -2,6 +2,11 @@ package com.limaraya.raya
 
 import android.app.Application
 import android.app.ActivityManager
+import android.app.Activity
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import com.limaraya.raya.feature.collections.AutoScanBudget
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -34,6 +39,7 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
         get() = androidx.work.Configuration.Builder().build()
     override fun onCreate() {
         super.onCreate()
+        installScanVisibilityGate()
         // Paling awal: crash sesudah ini tercatat lokal untuk dibaca
         // pengguna dari Pengaturan, tanpa pengiriman jaringan.
         com.limaraya.raya.data.CrashRecorder.install(this)
@@ -63,6 +69,46 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
             RayaQuickLinks.publish(this@RayaApplication)
         }
+    }
+
+    // All visible app activities (including widget setup) take precedence
+    // over indexing. Leave a short grace period for activity transitions.
+    private fun installScanVisibilityGate() {
+        val visible = mutableSetOf<Activity>()
+        val handler = Handler(Looper.getMainLooper())
+        val idle = Runnable { if (visible.isEmpty()) AutoScanBudget.appVisible = false }
+        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                handler.removeCallbacks(idle)
+                visible.add(activity)
+                AutoScanBudget.appVisible = true
+            }
+            override fun onActivityStopped(activity: Activity) {
+                visible.remove(activity)
+                if (visible.isEmpty()) {
+                    handler.removeCallbacks(idle)
+                    handler.postDelayed(idle, 750L)
+                }
+            }
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                handler.removeCallbacks(idle)
+                AutoScanBudget.appVisible = true
+            }
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is MainActivity) AutoScanBudget.reviewHostActive = true
+            }
+            override fun onActivityPaused(activity: Activity) {
+                if (activity is MainActivity) AutoScanBudget.reviewHostActive = false
+            }
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                visible.remove(activity)
+                if (visible.isEmpty()) {
+                    handler.removeCallbacks(idle)
+                    handler.postDelayed(idle, 750L)
+                }
+            }
+        })
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

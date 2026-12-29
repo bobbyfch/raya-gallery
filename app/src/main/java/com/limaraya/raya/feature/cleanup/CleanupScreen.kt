@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.groupSimilarHashes
 import com.limaraya.raya.data.reclaimableBytes
 import com.limaraya.raya.feature.collections.AutoCollections
+import com.limaraya.raya.feature.collections.AutoScanBudget
 import com.limaraya.raya.feature.collections.AutoCollectionsState
 import com.limaraya.raya.feature.collections.AutoScanPhase
 import com.limaraya.raya.feature.collections.AutoScanStatus
@@ -151,6 +153,10 @@ fun CleanupScreen(
     val paused by AutoCollectionsState.paused.collectAsState()
     val smartVersion by AutoCollectionsState.smartVersion.collectAsState()
     val scanning = status == AutoScanStatus.Running || progress != null
+    DisposableEffect(Unit) {
+        val token = AutoScanBudget.enter(AutoScanPhase.Smart)
+        onDispose { AutoScanBudget.leave(token) }
+    }
     LaunchedEffect(Unit) {
         AutoCollections.isPaused(context)
         AutoCollections.enqueue(context, AutoScanPhase.Smart)

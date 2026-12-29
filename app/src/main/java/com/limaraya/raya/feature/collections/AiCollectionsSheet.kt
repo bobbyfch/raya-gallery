@@ -33,6 +33,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +100,10 @@ internal fun AiCollectionsContent(
     // Otomatis di belakang layar: membuka sheet ini cukup, tidak ada
     // tombol pindai manual. Worker yang sama juga jalan berkala dan
     // saat tab Kamu dibuka, progresnya di bilah notifikasi.
+    DisposableEffect(Unit) {
+        val token = AutoScanBudget.enter(AutoScanPhase.Ai)
+        onDispose { AutoScanBudget.leave(token) }
+    }
     LaunchedEffect(Unit) {
         AutoCollections.enqueue(context, AutoScanPhase.Ai)
         AutoCollections.schedulePeriodic(context)
