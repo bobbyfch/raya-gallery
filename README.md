@@ -15,7 +15,7 @@ An offline-first photo and video gallery for Android 11 and later. Find a day in
 
 ## Install or update
 
-Choose the universal APK under Assets on the latest stable release. If no stable release is listed yet, wait for publication. Compare the file's SHA-256 with the entry in `SHA256SUMS.txt`. Open the APK and confirm the Android installation prompt. Allow installs from the app opening the file only if needed.
+Choose the universal APK under Assets on the latest stable release. Compare the file's SHA-256 with the entry in `SHA256SUMS.txt`. Open the APK and confirm the Android installation prompt. Allow installs from the app opening the file only if needed.
 
 Already using an official build? Install over it to keep local settings and collections. If Android rejects the update, keep the installation and check the package and signing certificate in the [upgrade guide](docs/UPDATER.md). Never uninstall as an update workaround.
 
@@ -31,7 +31,7 @@ Use JDK 21, Android SDK Platform 37.2 and Build Tools 36.1.0. Set `ANDROID_HOME`
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-Debug builds use a local debug certificate. Use a separate test device or profile without the official installation.
+Debug builds use a local debug certificate. Use a separate test device without the official installation.
 
 Raya uses a single Kotlin application module. Compose and Navigation 3 render the screens. MediaStore supplies the library, DataStore holds preferences and Media3 handles playback. See [development](docs/DEVELOPMENT.md) and [device checks](docs/QA.md).
 

@@ -6,7 +6,6 @@ name: Release
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*.*.*"
       - "!v*.*.*-*"
@@ -23,7 +22,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ github.repository == 'bobbyfch/raya-gallery' && (github.event_name != 'push' || github.ref_type == 'tag') && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
+    if: ${{ github.repository == 'bobbyfch/raya-gallery' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
     name: Build and publish release
     permissions:
       actions: read
@@ -86,49 +85,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release.sh publish
-
-  retire:
-    if: github.repository == 'bobbyfch/raya-gallery' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Retire verified preview builds after 1.0'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - name: Recheck stable and remove identified previews
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/bobbyfch/raya-gallery"
-          [[ $GITHUB_REPOSITORY == bobbyfch/raya-gallery ]]
-          [[ $(gh api "$repo/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
-          [[ $(gh api "$repo/git/ref/tags/v1.0.0" --jq .object.sha) == e95f9ceb42a2365900fed91af1b75ee9a551d054 ]]
-          gh api "$repo/releases/latest" | jq -e '.tag_name=="v1.0.0" and .draft==false and .prerelease==false and .id==502641800 and (.assets|length)==2 and any(.assets[];.name=="RayaGallery-1.0.apk" and .digest=="sha256:95ec7536ba59d2b82ed6fe4947398672ab9ff03de484fcce101509a3dd88240f")'
-          for file in RayaGallery-1.0.apk SHA256SUMS.txt; do
-            curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.0/$file" -o "$file"
-          done
-          echo "95ec7536ba59d2b82ed6fe4947398672ab9ff03de484fcce101509a3dd88240f  RayaGallery-1.0.apk" | cmp - SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
-          all=$(gh api --paginate "$repo/releases?per_page=100" | jq -s add)
-          retire() {
-            local t=$1 sha=$2 id=$3 filter=$4 record latest
-            record=$(jq -c --arg tag "$t" '[.[]|select(.tag_name==$tag)]|if length==1 then .[0] else empty end' <<< "$all")
-            [[ -n "$record" ]] || return 0
-            [[ $(gh api "$repo/git/ref/tags/$t" --jq .object.sha) == "$sha" ]]
-            [[ $(gh api "$repo/compare/$sha...e95f9ceb42a2365900fed91af1b75ee9a551d054" --jq .status) == ahead ]]
-            if [[ $id == lookup ]]; then id=$(jq -r .id <<< "$record"); fi
-            [[ $id =~ ^[0-9]+$ && $id != 502641800 ]]
-            latest=$(gh api "$repo/releases/$id")
-            jq -e --arg t "$t" --arg sha "$sha" '.tag_name==$t and .target_commitish==$sha and .prerelease==true and .immutable!=true' <<< "$latest" >/dev/null
-            jq -e "$filter" <<< "$latest" >/dev/null
-            jq -c '{id,tag_name,target_commitish,assets:[.assets[]|{id,name,digest,size}]}' <<< "$latest"
-            gh api -X DELETE "$repo/releases/$id"
-            [[ $(gh api "$repo/git/ref/tags/$t" --jq .object.sha) == "$sha" ]]
-            gh api -X DELETE "$repo/git/refs/tags/$t"
-          }
-          retire nightly 335eb84f1f81b478f58227d49faa197bd1fe8a2b 490583119 \
-            '.name=="Nightly 335eb84" and (.assets|length)==2 and any(.assets[];.id==964492496 and .digest=="sha256:9d29717d54c77f4f9dc28af207fb6129cc9143bcf62ae6228e8b15110b9224d6") and any(.assets[];.id==964492973 and .digest=="sha256:e7e02b69bb9ce2b2bdfa217c82bed2a576e6504faff6acd69ac9bd8caa870292")'
-          retire v0.5.0-rc.2 d616b79b79b112d03c4d79e2928286356b77b414 494431216 \
-            '.name=="Raya Gallery 0.5.0 RC 2" and (.assets|length)==1 and .assets[0].id==927456712 and .assets[0].digest=="sha256:45329bdb3c3be862b61f132cf088b9f5da84ab971c5eff9a212023ace4b4af36"'
-          retire v0.5.0-rc.1 6ca016773453d7c1941bd3d651fdede4393330d0 lookup \
-            '.name=="Raya Gallery 0.5.0 RC 1" and .draft==true and (.assets|length)==1 and .assets[0].name=="raya-gallery-0.5.0-rc.1.apk" and (.assets[0].digest|startswith("sha256:"))'
