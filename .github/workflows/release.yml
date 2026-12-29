@@ -6,7 +6,6 @@ name: Release
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*.*.*"
       - "!v*.*.*-*"
@@ -23,7 +22,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ github.repository == 'bobbyfch/raya-gallery' && (github.event_name != 'push' || github.ref_type == 'tag') && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
+    if: ${{ github.repository == 'bobbyfch/raya-gallery' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
     name: Build and publish release
     permissions:
       actions: read
@@ -86,30 +85,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release.sh publish
-
-  refresh-notes:
-    if: github.repository == 'bobbyfch/raya-gallery' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Refresh Raya Gallery README and publish 1.0 notes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Update only the existing release description
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY/releases/502641800"
-          gh api "$api" > before.json
-          jq -e '.tag_name=="v1.0.0" and .draft==false and .prerelease==false and .name=="Raya Gallery 1.0"' before.json
-          jq -jr .body before.json | sha256sum | grep -q '^1b30cc21f4d8af7882577dab19e5883dd5c6f629e0dc74349f5f7b538bfbf75e '
-          gh release download v1.0.0 --pattern 'RayaGallery-1.0.apk'
-          echo "95ec7536ba59d2b82ed6fe4947398672ab9ff03de484fcce101509a3dd88240f  RayaGallery-1.0.apk" | sha256sum -c -
-          python3 scripts/release-notes.py v1.0.0 RayaGallery-1.0.apk > notes.md
-          gh api -X PATCH "$api" -f body="$(cat notes.md)" > after.json
-          jq -e -s '.[0].assets|map(.id)' before.json > old-assets
-          jq -e -s '.[0].assets|map(.id)' after.json | cmp - old-assets
-          [[ "$(jq -r .body after.json)" == "$(cat notes.md)" ]]
