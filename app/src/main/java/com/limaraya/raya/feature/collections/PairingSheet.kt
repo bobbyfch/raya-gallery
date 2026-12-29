@@ -1,8 +1,9 @@
 package com.limaraya.raya.feature.collections
 
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -127,9 +128,21 @@ internal fun PairingSheet(
             "android.permission.ACCESS_LOCAL_NETWORK") == PackageManager.PERMISSION_GRANTED
     var localNetworkGranted by remember(context) { mutableStateOf(canPair()) }
     var askedLocalNetwork by rememberSaveable { mutableStateOf(false) }
-    val requestLocalNetwork = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { _ -> localNetworkGranted = canPair() }
+    // Permission is global OS state, not a document/picker result. Do
+    // not register an ActivityResult launcher below the app-lock gate;
+    // refresh permission on resume and require a fresh pairing tap.
+    fun requestLocalNetwork(): Boolean {
+        var current: android.content.Context = context
+        while (current is ContextWrapper && current !is Activity) {
+            val next = current.baseContext
+            if (next === current) return false
+            current = next
+        }
+        val activity = current as? Activity ?: return false
+        ActivityCompat.requestPermissions(activity,
+            arrayOf("android.permission.ACCESS_LOCAL_NETWORK"), 7117)
+        return true
+    }
 
     fun stop() {
         job?.cancel()
@@ -335,8 +348,10 @@ internal fun PairingSheet(
                         else t("Allow", "Izinkan"),
                 ) {
                     if (!askedLocalNetwork && Build.VERSION.SDK_INT >= 37) {
-                        askedLocalNetwork = true
-                        requestLocalNetwork.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                        askedLocalNetwork = requestLocalNetwork()
+                        if (!askedLocalNetwork) context.startActivity(Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
                     } else {
                         context.startActivity(Intent(
                             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
