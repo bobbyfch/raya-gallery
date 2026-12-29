@@ -2,34 +2,30 @@
 
 ## v1.0.0 — Raya Gallery 1.0
 
-The first stable release of Raya Gallery.
+**Raya Gallery’s first stable release** brings your camera roll, collections and photo editor together on Android 11 and later. You can browse and edit offline without an account.
 
-### Highlights
+> **Upgrading from a preview?** Download the APK above and install it over your current official build. Keep Raya installed so your collections, favorites and settings stay in place.
 
-Browse photos and videos in Moments, search your library and organize favorites and collections across folders. Edit a copy with curves or film presets, make a collage or redact details before sharing.
+### A day in Moments
 
-### Improvements
+Find a day on the timeline, then hold and drag to select a group of shots. Add them to a collection without moving files between folders. Open a favorite, try a film preset and adjust the curves. Save the edit as a copy, or bring several photos together in a collage.
 
-Wide layouts use a navigation rail and a dedicated search field. Screen readers announce selection state and video duration. You can postpone an update and keep using your gallery offline.
+### What changed for 1.0
+
+- **On wider screens**, navigation moves to the side and search gets a dedicated field.
+- **With TalkBack**, you can hear which items are selected and how long each video runs.
+- **When an update arrives**, you can dismiss it and keep browsing offline.
 
 ### Fixes
 
-- Drag selection stops if a library refresh replaces the starting photo.
-- Subtitle selections stay with the video that opened the picker.
-- The editor guards against duplicate saves and discards incomplete copies when metadata writing fails.
-- Paired transfers show file counts and sizes before acceptance.
+- A drag selection stops if a library refresh replaces the starting photo.
+- Subtitles stay with the video that opened the picker.
+- The editor guards against duplicate saves and discards incomplete copies if metadata writing fails.
+- Paired transfers show file counts and sizes before you accept.
 
-### Compatibility and installation
+### Compatibility
 
-Android 11 or later. Download RayaGallery-1.0.apk and SHA256SUMS.txt. Check the SHA-256, open the APK and approve the installation in Android. Install over an earlier official build to preserve app data. Older builds may need this first update manually.
-
-### Privacy
-
-Local browsing and editing work offline. Update checks use GitHub without sending media. Optional holiday lookups and paired transfers are described in the privacy guide.
-
-### Known limitations
-
-Video codecs, RAW decoding and HDR presentation depend on device support. AI labels are metadata hints and do not authenticate Content Credentials.
+One APK covers ARM and x86 devices, both 32-bit and 64-bit. Video codecs, RAW decoding and HDR display depend on your device. AI labels reflect metadata and do not verify Content Credentials.
 
 ## Catatan pembaruan
 

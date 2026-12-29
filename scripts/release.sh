@@ -34,6 +34,7 @@ verify() {
 }
 verify "$apk"
 sha256sum -c SHA256SUMS.txt
+python3 scripts/release-notes.py "$tag" "$apk" > notes.md
 releases=$(gh api --paginate "$repo/releases?per_page=100" | jq -s 'add')
 jq -e --arg tag "$tag" --arg name "Raya Gallery $version" \
   'all(.[]; (.tag_name==$tag or .name!=$name) and (.tag_name!=$tag or (.prerelease==false and .name==$name)))' <<< "$releases" >/dev/null
