@@ -5,6 +5,8 @@ on:
     branches: [main]
     # Changelog, license and notice sources are packaged into the APK.
     # Every main revision needs its own release evidence.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,12 +18,13 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     name: Test, lint, assemble
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -34,7 +37,7 @@ jobs:
         run: |
           bash scripts/ensure-android-sdk.sh
 
-      - name: Icon and Nightly integrity fixtures
+      - name: Source, assets and regression checks
         run: |
           python3 scripts/check-launcher-icons.py
           python3 scripts/generate-iconoir-icons.py --check --base .
@@ -51,28 +54,14 @@ jobs:
           python3 scripts/test-gallery-corpus.py
           python3 scripts/visual-gallery-smoke.py --self-test --count 1000
           python3 scripts/visual-gallery-editor-audit.py --self-test --count 50000
-          python3 scripts/test-nightly-publish.py
-          python3 scripts/test-rc-publish.py
-          python3 scripts/test-update-manifest.py
-          python3 scripts/test-rc-qa.py
           python3 scripts/test-apk-license.py
           python3 scripts/check-asset-notices.py
           python3 scripts/test-runtime-license-notices.py
           python3 scripts/test-bundled-runtime-evidence.py
-          python3 scripts/test-hide-older-releases.py
           python3 scripts/test-apk-size-report.py
 
-      - name: Unit tests
-        run: bash scripts/ci-gradle.sh testDebugUnitTest
-
-      - name: Lint
-        run: bash scripts/ci-gradle.sh lintDebug
-
-      - name: Debug APK
-        run: bash scripts/ci-gradle.sh assembleDebug
-
-      - name: Instrumented test APK
-        run: bash scripts/ci-gradle.sh assembleDebugAndroidTest
+      - name: Compile, test and lint
+        run: bash scripts/ci-gradle.sh testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assembleRelease
 
       - name: Collect resolved release runtime license evidence
         run: |
@@ -89,10 +78,3 @@ jobs:
 
       - name: Verify bundled runtime license evidence
         run: python3 scripts/verify-bundled-runtime-evidence.py app/build/reports/raya-license-review/evidence/inventory.json
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: raya-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 7

@@ -127,7 +127,6 @@ import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.UpdateCheck
-import com.limaraya.raya.data.channelLabel
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.SortMode
@@ -803,8 +802,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "cek-update-otomatis",
                     t("Check for updates automatically", "Cek pembaruan otomatis"),
-                    t("Checks on launch. Manual check below always works.",
-                        "Mengecek saat aplikasi dibuka. Cek manual di bawah selalu jalan."),
+                    t("Checks at launch up to once a day.",
+                        "Mengecek saat aplikasi dibuka, maksimal sekali sehari."),
                     s.updateAutoCheck,
                 ) { v -> upd { it.copy(updateAutoCheck = v) } },
                 switchRow(
@@ -846,14 +845,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             checkingUpdate = true
                             scope.launch {
                                 try {
-                                    val channel = Updater.installedChannel(context)
-                                    when (val result = Updater.checkStatus(context, channel)) {
+                                    when (val result = Updater.checkStatus(context)) {
                                         is UpdateCheck.Available -> updateInfo = result.release
                                         UpdateCheck.UpToDate -> {
-                                            status = t("No newer ${channelLabel(channel)} build.", "Belum ada build ${channelLabel(channel)} yang lebih baru.")
+                                            status = t("No newer stable build.", "Versi stabil terbaru sudah terpasang.")
                                         }
                                         UpdateCheck.ManifestUnavailable -> {
-                                            status = t("Update info for ${channelLabel(channel)} isn't available yet. Open GitHub Releases to check manually.", "Info pembaruan ${channelLabel(channel)} belum tersedia. Buka GitHub Releases untuk cek manual.")
+                                            status = t("Update info for stable isn't available yet. Open GitHub Releases to check manually.", "Info pembaruan stabil belum tersedia. Buka GitHub Releases untuk cek manual.")
                                         }
                                         UpdateCheck.InvalidManifest -> {
                                             status = t("This release's update info is invalid. Open GitHub Releases instead.", "Info pembaruan rilis ini tidak valid. Buka GitHub Releases saja.")
@@ -861,7 +859,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                         UpdateCheck.Unreachable -> {
                                             status = t("Couldn't reach GitHub. Check your connection.", "GitHub tidak terjangkau. Cek koneksimu.")
                                         }
-                                        is UpdateCheck.ServerError -> {
+                                        is UpdateCheck.ServerError -> if (result.status == 403 || result.status == 429) {
+                                            status = t("GitHub limited requests. Try later.", "Permintaan dibatasi GitHub. Coba nanti.")
+                                        } else {
                                             status = t("GitHub returned error ${result.status}.", "GitHub mengembalikan error ${result.status}.")
                                         }
                                     }

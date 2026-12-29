@@ -7,7 +7,7 @@ private const val Day = 86_400_000L
 private const val Hour = 3_600_000L
 private val shareCopy = Regex("""(?:raya_[A-Za-z0-9_-]+|[A-Za-z0-9._-]+_[a-z0-9]+)\.(?:jpg|png|webp)""")
 private val compressCopy = Regex("""compress-[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)""")
-private val trustedUpdate = Regex("""raya-gallery-(?:nightly-\d{8}-[0-9a-f]{7}|\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)\.apk""")
+private val trustedUpdate = Regex("""RayaGallery-\d+\.apk|raya-gallery-(?:nightly-\d{8}-[0-9a-f]{7}|\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)\.apk""")
 
 private val stagedFilmDir = Regex("""raya-(?:maker|memory-film)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}""")
 private val stagedFilmFile = Regex("""(?:frame-\d+\.jpg|preview\.mp4|film\.mp4|soundtrack\.audio)""")

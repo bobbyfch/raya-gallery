@@ -1,36 +1,23 @@
-# Self-updater
+# Stable distribution
 
-Added 2026-12-19. This supersedes the old "no internet permission"
-positioning.
+The GitHub build uses the public GitHub Releases latest endpoint. Automatic checks run at most once a day and can be disabled. Settings also allows a manual check. Loss of connectivity or a dismissed update must leave browsing available.
 
-- Permissions: `INTERNET` (update check/download from GitHub Releases of
-  `bobbyfch/raya-gallery`, plus the optional Raya Day Indonesian public
-  holiday list from Nager.Date) and `REQUEST_INSTALL_PACKAGES`.
-- The holiday request contains only the year and country code `ID`, is
-  cached on-device, has bundled 2026–2027 offline fallback, and can be
-  disabled in Raya Day. It does not include cuti bersama.
-- No analytics/tracking; photos and user data never uploaded. Channels: RC (default for new settings), Nightly, and Stable. Existing saved choices stay intact. RC also accepts a newer Stable.
-- Cold launch checks the channel derived from the installed build's versionName (Nightly/RC/Stable); the channel is not a user setting, so each build keeps receiving its own line. An asset with trusted link, digest, plausible size, and publication newer than the installed version can require installation at Home. An offline launch without a recent confirmed candidate is not blocked. Once a new APK is identified, dismissing the dialog or cancelling Android's installer does not count as updating.
-- Flow: popup → Update → install permission first (system settings
-  if needed, nothing downloaded before) → download to private cache
-  → verify trusted GitHub URL for this repo, size, SHA-256 digest
-  when GitHub provides it, package name, newer versionCode, signer
-  certificate identical to installed app → system install intent.
-  Any failure: honest message. A retry on a required update refreshes the selected channel to avoid an obsolete download after an older RC becomes private. Transient network failure does not clear a previously trusted requirement.
-- versionCode: Nightly/RC = base*1000 + (workflow run number − raya.nightlyRunBase),
-  with offsets 1–998. Bump base and set run base to the last run of the
-  previous base together; never reset within one base; Stable = base*1000 + 999 (above prereleases
-  of the same base). Build identity stays in versionName
-  (`0.5.0-nightly.YYYYMMDD+sha7`) and APK file name.
+A published, non-preview tag must identify one uploaded universal APK with its exact repository URL, size and SHA-256 digest. Before opening Android's installer, Raya checks the bytes, package, expected version and installed signer. The system requires user confirmation.
 
-- Rolling Nightly: compare the prior APK signer/version, upload and verify candidate digest before advancing the lightweight tag by fast-forward. Preserve old APK until promotion succeeds.
+## Upgrade history
 
-## Release workflow
+The official package is `com.limaraya.raya`. RC2 (500130) and the 29 December 2026 build at 335eb84 (10000033) share the following signing certificate SHA-256.
 
-- One branch: main. CI succeeds on the exact commit before publication.
-- Nightly publishes automatically to the rolling tag.
-- RC: run **Nightly** manually with `rc_number=1` (then 2, 3, etc.). Uses the same monotonic workflow sequence and signing key. Numbered RC tags are immutable; check the matching Nightly/previous RC before publishing. Require the actual visual smoke step on the exact main SHA (not a skipped benchmark step); audit findings and device limitations must still be evaluated before requesting publication.
-- Stable: deliberately push tag `vX.Y.Z` matching the configured base, after physical-device acceptance and green CI. Do not claim Stable before those checks.
-- After Stable, bump the base and reset the workflow offset together before publishing another prerelease.
+```
+bd23b40d82b5cf0add6284d13d9fca3d8810b18e2b67d26e3ab5a89152ff93d9
+```
 
-- Only the newest public release in each channel is visible. Once a new numbered RC or Stable is published and verified, older releases in that channel become owner-only drafts (tags and Git history remain). Nightly stays a rolling release. The public changelog contains current notes only.
+Older builds used separate feeds. Download the stable APK manually once and install it over the existing app. Keep the old installation if Android refuses the upgrade. Verify the download with `sha256sum -c SHA256SUMS.txt` and the signer with `apksigner verify --print-certs`.
+
+## Maintainer procedure
+
+Set raya.baseVersion to X.Y.Z and add the matching heading and release notes to CHANGELOG.md in this directory. The Android code is (X × 10000 + Y × 100 + Z) × 1000 + 999. Components Y and Z range from 0 to 99. Only 1.0.0 displays as 1.0.
+
+After CI passes on main, run Release manually on the same revision or push a lightweight version tag on that commit. Manual dispatch creates a missing tag only after APK verification. Never move a published tag. Review any mismatched draft assets before retrying. The workflow uses the existing RAYA_KEYSTORE_BASE64, RAYA_STORE_PASSWORD and RAYA_KEY_PASSWORD secrets. Archive the encrypted R8 mapping privately before its 30-day retention expires.
+
+For Google Play, remove the self-installer and REQUEST_INSTALL_PACKAGES from the Play build before submitting any bundle. Review media and local network grants, the data safety form, third-party SDK behavior, privacy URL, device screenshots and signing continuity with Play App Signing. The current GitHub build is not a Play submission.

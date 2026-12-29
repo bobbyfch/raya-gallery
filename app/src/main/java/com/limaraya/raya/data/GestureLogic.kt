@@ -3,7 +3,7 @@ package com.limaraya.raya.data
 import kotlin.math.roundToInt
 
 /**
- * Logika murni gesture & seleksi (gelombang Nightly basis 0.3.2). Dipisah dari Compose agar
+ * Logika murni gesture & seleksi. Dipisah dari Compose agar
  * keputusan pentingnya bisa di-unit-test di JVM: toggle seleksi,
  * drag-select yang menambah/mengurangi dari pilihan sebelumnya, target
  * kolom dari pinch, dan target zoom double-tap/pinch.

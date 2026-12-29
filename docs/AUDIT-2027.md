@@ -10,7 +10,7 @@ Baseline: main `74a69d1`, Android 11+, Compose, local-first. This is a bounded r
 | Viewer | Video starts only with explicit opt-in or Play; off-screen pages must not start playback. Still GIF mode and revision-sensitive image cache; keep thumbnail and viewer caches distinct. |
 | Editor and Tools | Stay on the existing renderer/LUT pipeline. Bound compression decode by the heap, not merely output bytes; reject incomplete copies; isolate batch failures; inspect output video tracks before publishing a muted copy; stop obsolete long-screenshot analyses. |
 | Adaptive chrome | Use available window width and safe horizontal insets. Tablet rail preserves tab reordering and semantics; selection actions avoid truncated labels and do not cover the rail. |
-| Privacy and updates | Vault, partial media grants, URI authorization, original media, permanent-delete confirmation, package ID, signing, and required-update flow are preserved. No cloud media or telemetry dependencies added. |
+| Privacy and updates | Vault, partial media grants, URI authorization, original media, permanent-delete confirmation, package ID, signing, and optional stable checks are covered. No cloud media or telemetry dependencies added. |
 | Settings | See [current settings audit](SETTINGS-AUDIT.md). Recommended defaults emphasize battery, responsiveness, touch targets and privacy; no recommendation may silently weaken a lock. |
 
 ## Regression matrix (device execution required)

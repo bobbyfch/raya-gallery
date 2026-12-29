@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.RELEASES_PAGE
@@ -28,7 +27,6 @@ import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.t
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 
 /**
  * Popup versi baru. Alur persis: Update -> izin install dulu ->
@@ -36,8 +34,7 @@ import kotlinx.coroutines.CancellationException
  */
 @Composable
 fun UpdateDialog(
-    info: ReleaseInfo, required: Boolean = false,
-    onRetryRequired: (suspend () -> Unit)? = null,
+    info: ReleaseInfo,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -62,7 +59,7 @@ fun UpdateDialog(
                             )
                             phase = "error"
                         }
-                        .onSuccess { if (required) phase = "awaitInstall" else onDismiss() }
+                        .onSuccess { onDismiss() }
                 }
                 is Updater.Result.Failed -> {
                     error = t(result.reasonEn, result.reasonId)
@@ -82,9 +79,8 @@ fun UpdateDialog(
     }
     RayaDialog(
         contextLabel = "Raya Gallery",
-        onDismissRequest = { if (!required && phase != "downloading") onDismiss() },
-        properties = DialogProperties(dismissOnBackPress = !required, dismissOnClickOutside = !required),
-        title = if (required) t("Update required", "Pembaruan diperlukan") else t("Update available", "Pembaruan tersedia"),
+        onDismissRequest = { if (phase != "downloading") onDismiss() },
+        title = t("Update available", "Pembaruan tersedia"),
         message = {
             val body = when (phase) {
                 "permission" -> t(
@@ -92,11 +88,8 @@ fun UpdateDialog(
                     "Izinkan pemasangan dari Raya, lalu kembali dan ketuk Perbarui.",
                 )
                 "downloading" -> t("Downloading update…", "Mengunduh pembaruan…")
-                "refreshing" -> t("Checking current release…", "Memeriksa rilis terbaru…")
                 "installing" -> t("Opening Android installer…", "Membuka pemasang Android…")
                 "error" -> error.orEmpty()
-                "awaitInstall" -> t("Confirm the install in Android. You can retry if cancelled.",
-                    "Konfirmasi pemasangan di Android. Coba lagi jika dibatalkan.")
                 else -> "$releaseLabel · $packageSize"
             }
             if (phase == "ask") {
@@ -132,26 +125,8 @@ fun UpdateDialog(
                         phase = "error"
                     }
                 })
-                "downloading", "installing", "refreshing" -> Unit
-                "error" -> if (required) {
-                    RayaDialogPrimary(t("Retry", "Coba lagi"), onClick = {
-                        if (onRetryRequired == null) { phase = "ask"; error = null }
-                        else {
-                            phase = "refreshing"
-                            scope.launch {
-                                try {
-                                    onRetryRequired()
-                                    phase = "ask"
-                                    error = null
-                                } catch (cancel: CancellationException) { throw cancel }
-                                catch (_: Exception) {
-                                    phase = "error"
-                                    error = t("Could not check the current release.", "Rilis terbaru tidak dapat diperiksa.")
-                                }
-                            }
-                        }
-                    })
-                } else {
+                "downloading", "installing" -> Unit
+                "error" -> {
                     RayaDialogPrimary(t("Open releases", "Buka catatan rilis"), onClick = {
                         val opened = runCatching {
                             context.startActivity(
@@ -165,7 +140,7 @@ fun UpdateDialog(
                     })
                 }
                 else -> RayaDialogPrimary(
-                    if (phase == "awaitInstall") t("Retry install", "Coba pasang lagi") else t("Update", "Perbarui"),
+                    t("Update", "Perbarui"),
                     onClick = {
                         if (!Updater.canInstall(context)) {
                             phase = "permission"
@@ -176,7 +151,7 @@ fun UpdateDialog(
                 )
             }
             if (phase != "downloading") {
-                RayaDialogSecondary(if (required) t("Exit Raya", "Keluar dari Raya") else t("Later", "Nanti"),
+                RayaDialogSecondary(t("Later", "Nanti"),
                     onClick = onDismiss)
             }
         },

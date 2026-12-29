@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo="repos/$GITHUB_REPOSITORY"
+base=$(sed -n 's/^raya\.baseVersion=//p' gradle.properties)
+[[ "$base" =~ ^([1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]
+code=$(( (BASH_REMATCH[1]*10000 + BASH_REMATCH[2]*100 + BASH_REMATCH[3])*1000 + 999 ))
+(( code > 10000033 && code <= 2100000000 ))
+tag=v$base
+version=$base
+if [[ $base == 1.0.0 ]]; then version=1.0; fi
+apk="RayaGallery-$version.apk"
+[[ "$GITHUB_REF" == "refs/tags/$tag" || "$GITHUB_REF" == refs/heads/main ]]
+[[ $(gh api "$repo/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+ref=$(gh api "$repo/git/matching-refs/tags/$tag" | jq -r --arg r "refs/tags/$tag" '.[]|select(.ref==$r)|.object.sha')
+[[ -z "$ref" || "$ref" == "$GITHUB_SHA" ]]
+if [[ $1 == prepare ]]; then
+  [[ $(gh api "$repo/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success" --jq '[.workflow_runs[]|select(.event=="push" or .event=="workflow_dispatch")]|length') -gt 0 ]]
+  awk -v tag="## $tag " 'index($0,tag)==1 {found=1;next} found && /^## / {exit} found {print}' docs/CHANGELOG.md > notes.md
+  grep -q '[[:alpha:]]' notes.md
+  echo "APK=$apk" >> "$GITHUB_ENV"
+  exit 0
+fi
+[[ $1 == publish ]]
+tools="$ANDROID_HOME/build-tools/36.1.0"
+verify() {
+  local badging cert
+  cert=$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+  [[ $cert == bd23b40d82b5cf0add6284d13d9fca3d8810b18e2b67d26e3ab5a89152ff93d9 ]]
+  badging=$("$tools/aapt2" dump badging "$1")
+  grep -Fq "package: name='com.limaraya.raya' versionCode='$code' versionName='$version'" <<< "$badging"
+  grep -Eq "^(minSdkVersion|sdkVersion):'30'" <<< "$badging"
+  grep -q "^targetSdkVersion:'37'" <<< "$badging"
+  if grep -q 'application-debuggable' <<< "$badging"; then exit 1; fi
+}
+verify "$apk"
+sha256sum -c SHA256SUMS.txt
+releases=$(gh api --paginate "$repo/releases?per_page=100" | jq -s 'add')
+jq -e --arg tag "$tag" --arg name "Raya Gallery $version" \
+  'all(.[]; (.tag_name==$tag or .name!=$name) and (.tag_name!=$tag or (.prerelease==false and .name==$name)))' <<< "$releases" >/dev/null
+previous=$(jq -r '.[]|select(.draft==false and .prerelease==false)|.tag_name' <<< "$releases")
+[[ $(printf '%s\n' "$previous" "$tag" | sort -V | tail -1) == "$tag" ]]
+existing=$(jq -c --arg t "$tag" '.[]|select(.tag_name==$t)' <<< "$releases")
+if [[ -z $existing ]]; then
+  if [[ -z $ref ]]; then
+    gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+  fi
+  gh release create "$tag" --verify-tag --draft --title "Raya Gallery $version" --notes-file notes.md
+else
+  [[ -n $ref ]]
+fi
+[[ $(gh api "$repo/git/ref/tags/$tag" --jq .object.sha) == "$GITHUB_SHA" ]]
+mkdir -p verified public
+if [[ -z $existing || $(jq -r .draft <<< "$existing") == true ]]; then
+  for f in "$apk" SHA256SUMS.txt; do
+    if ! gh release view "$tag" --json assets > assets.json; then exit 1; fi
+    if ! jq -e --arg f "$f" 'any(.assets[];.name==$f)' assets.json >/dev/null; then
+      gh release upload "$tag" "$f"
+    fi
+  done
+  gh release download "$tag" --dir verified
+  [[ $(find verified -type f | wc -l) == 2 ]]
+  for f in "$apk" SHA256SUMS.txt; do cmp "$f" "verified/$f"; done
+  [[ $(gh api "$repo/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+  gh release edit "$tag" --draft=false --latest
+fi
+cd public
+for f in "$apk" SHA256SUMS.txt; do
+  curl --proto '=https' -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$f" -o "$f"
+done
+verify "$apk"
+sha256sum "$apk" | cmp - SHA256SUMS.txt
+digest=$(sha256sum "$apk" | cut -d' ' -f1)
+curl -fsSL --retry 5 --retry-all-errors "https://api.github.com/$repo/releases/latest" |
+  jq -e --arg tag "$tag" --arg digest "sha256:$digest" --arg apk "$apk" \
+    '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length)==2 and any(.assets[];.name==$apk and .digest==$digest)'

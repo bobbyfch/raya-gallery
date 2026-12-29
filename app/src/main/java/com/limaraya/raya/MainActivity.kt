@@ -662,45 +662,17 @@ private fun RayaApp(
         if (lockSettings?.resumeVideos == false)
             com.limaraya.raya.data.VideoResumeStore.clear(context)
     }
-    // Kanal dari build terpasang; tunggu settings siap agar cek
-    // pembaruan tidak jalan sebelum gerbang kunci tahu keadaannya.
-    val launchChannel = remember(lockSettings != null) {
-        lockSettings?.let { com.limaraya.raya.data.Updater.installedChannel(context) }
-    }
-    var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
-    val launchNotifyUpdates = remember(lockSettings != null) {
-        lockSettings?.notifyUpdates
-    }
-    suspend fun refreshRequiredUpdate(channel: com.limaraya.raya.data.UpdateChannel) {
-        val result = Updater.checkStatus(context, channel)
-        if (result is com.limaraya.raya.data.UpdateCheck.Available &&
-            launchNotifyUpdates != false) {
-            RayaNotifications.notifyUpdateAvailable(context, result.release)
-        }
-        val accepted = result is com.limaraya.raya.data.UpdateCheck.Available &&
-            Updater.rememberRequired(context, channel, result.release)
-        val next = com.limaraya.raya.data.requiredReleaseAfterCheck(updateInfo, result, accepted)
-        if (next == null) Updater.clearRequired(context)
-        updateInfo = next
-    }
-    // Nilai saklar saat launch saja: menyalakannya di Pengaturan tidak
-    // memicu cek mendadak di tengah sesi.
-    val launchAutoCheck = remember(lockSettings != null) {
-        lockSettings?.updateAutoCheck
-    }
-    LaunchedEffect(launchChannel, launchAutoCheck) {
-        val channel = launchChannel ?: return@LaunchedEffect
-        updateInfo = Updater.requiredRelease(context, channel)
-        // Saklar Pengaturan: mati = tidak ada cek jaringan otomatis saat
-        // launch; cek manual di Pengaturan tetap jalan. Rilis wajib yang
-        // sudah tersimpan di atas tetap menggerbang.
-        if (launchAutoCheck == false) return@LaunchedEffect
-        // Cold-launch check only, except for an explicit retry on the update
-        // dialog. The network check waits until first content has had the
-        // IO and main threads to itself; a stored required release above
-        // still gates immediately.
+    var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    LaunchedEffect(lockSettings != null) {
+        val settings = lockSettings ?: return@LaunchedEffect
+        if (!settings.updateAutoCheck) return@LaunchedEffect
         delay(1_500)
-        refreshRequiredUpdate(channel)
+        if (!shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())) return@LaunchedEffect
+        val result = Updater.checkStatus(context)
+        if (result is com.limaraya.raya.data.UpdateCheck.Available) {
+            if (settings.notifyUpdates) RayaNotifications.notifyUpdateAvailable(context, result.release)
+            updateInfo = result.release
+        }
     }
     var unlocked by remember { mutableStateOf(false) }
     var lastPauseAt by remember { mutableStateOf(0L) }
@@ -859,14 +831,8 @@ private fun RayaApp(
         }
     }
 
-    val requiredUpdate = updateInfo
-    if (requiredUpdate != null && backStack.lastOrNull() == Route.Home && incoming == null) {
-        UpdateDialog(
-            requiredUpdate, required = true,
-            onRetryRequired = { launchChannel?.let { refreshRequiredUpdate(it) } },
-            onDismiss = { activity.finish() },
-        )
-        return
+    if (backStack.lastOrNull() == Route.Home && incoming == null) {
+        updateInfo?.let { UpdateDialog(it) { updateInfo = null } }
     }
 
     RayaDocumentInterruptionNotice(documentPicker)

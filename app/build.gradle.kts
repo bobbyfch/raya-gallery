@@ -48,31 +48,12 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val baseVersion = providers.gradleProperty("raya.baseVersion").get()
-        val buildVersion = providers.gradleProperty("raya.versionName").orElse(baseVersion).get()
-        val versionParts = buildVersion.substringBefore('-').split('.').map(String::toInt)
-        require(versionParts.size == 3 && versionParts.drop(1).all { it in 0..99 }) {
-            "Raya version must be major.minor.patch, with minor/patch below 100."
-        }
-        val baseCode = versionParts[0] * 10_000L + versionParts[1] * 100 + versionParts[2]
-        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-        // Run numbers are global to this workflow. A future base bump may
-        // advance the offset to the last run of the previous base.
-        val runBase = providers.gradleProperty("raya.nightlyRunBase").orElse("0").get().toInt()
-        require(runBase >= 0) { "Invalid nightly run base." }
-        val computedCode = when {
-            runNumber <= 0 -> baseCode
-            "-nightly." in buildVersion || "-rc." in buildVersion -> {
-                val offsetRun = runNumber - runBase
-                require(offsetRun in 1..998) { "Prerelease range exhausted; bump raya.baseVersion and set raya.nightlyRunBase to the last run of the old base." }
-                baseCode * 1_000 + offsetRun
-            }
-            else -> baseCode * 1_000 + 999
-        }
-        val overrideCode = providers.gradleProperty("raya.versionCode").orNull?.toLong()
-        val resolvedCode = overrideCode ?: computedCode
-        require(resolvedCode in 1..2_100_000_000L) { "Invalid Raya Android versionCode." }
-        versionName = buildVersion
-        versionCode = resolvedCode.toInt()
+        require(Regex("""[1-9]\d{0,2}\.(0|[1-9]\d?)\.(0|[1-9]\d?)""").matches(baseVersion))
+        val (major, minor, patch) = baseVersion.split('.').map(String::toLong)
+        val code = (major * 10_000 + minor * 100 + patch) * 1_000 + 999
+        require(code in 10_000_999L..2_100_000_000L)
+        versionName = if (baseVersion == "1.0.0") "1.0" else baseVersion
+        versionCode = code.toInt()
     }
 
     // Signing rilis resmi hanya aktif bila keystore lokal + password tersedia.
@@ -107,9 +88,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            if (hasRayaSigning) signingConfig = signingConfigs.getByName("raya")
-        }
+        debug { versionNameSuffix = "-debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -4,7 +4,7 @@
 # konstruktor yang
 # diinstansiasi lewat refleksi (WorkDatabase_Impl, InputMerger). Akibatnya
 # InitializationProvider meledak sebelum Activity dan aplikasi crash saat
-# dibuka (Nightly 41a98a3, 25 Des 2026). Konstruktor itu wajib dipertahankan.
+# dibuka (41a98a3, 25 Des 2026). Konstruktor itu wajib dipertahankan.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.work.InputMerger { <init>(); }
 # Konfigurasi WorkManager on-demand dipanggil lewat antarmuka ini.

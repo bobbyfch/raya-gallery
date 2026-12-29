@@ -40,7 +40,7 @@ Run unit tests, Android lint and a debug build first:
 
 ## Updates
 
-Check Nightly with an older officially signed build and with the current build. Switch to Release with no stable APK, test offline, then restore the connection. A debug APK is not a replacement for a differently signed installed app. Verify the published Nightly tag matches a successful main CI commit.
+Check manual upgrade over a signed build, same-version rejection, offline launch, disabled automatic checks, limited storage, interrupted transfer, invalid digest and signer, and cancellation of the Android installer. Verify collections and preferences survive.
 
 
 ## Smart albums and editor controls
@@ -49,13 +49,13 @@ Check Nightly with an older officially signed build and with the current build. 
 - In a three-column grid at 320dp, fling and tap the last column away from the fast-scroll thumb. Drag only the visible thumb; verify its date matches the landing row.
 - Long-press and drag-select across rows, reverse direction, interrupt with a library refresh, then release. A new swipe should scroll normally. Check TalkBack labels.
 - Edit the same JPG/WebP in portrait and short landscape. Pick two preset codes, tap the active swatch to adjust strength, cancel once and apply once; Compare, Undo, and Save copy should preserve their meanings.
-- Cold-start with network unavailable, then open a shared media URI with a permitted but empty library. The update check must not block ordinary offline use when no trusted required update is cached.
+- Cold-start with network unavailable, then open a shared media URI with a permitted but empty library. The update check must not block ordinary offline use.
 
 ### Settings alignment and upgrade from Nightly 467dfe1
 
 - At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
 - Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
-- Nightly and Stable must pass the 25 MB signed universal APK budget before publishing (APK Nightly terukur 18,3 MB (dex, native lib, lisensi runtime ±0,95 MB); batas 25 MB).
+- Verify the signed universal APK remains under the 25 MB distribution limit.
 
 ### Editor, collection routes, and photo sequences
 
@@ -159,13 +159,13 @@ Check Nightly with an older officially signed build and with the current build. 
 - Compare fast fling and entry/exit on a 10,000-item library before/after on device. Compare the last shipped build and this solid-only build with p50/p95/p99 frame overrun, startup, temperature and battery. Verify all themes and high contrast across API 30+, battery saver and low-RAM. No captured media layer, blur, refraction or per-cell effects. Emulator timing is diagnostic, not evidence of physical POCO 120 Hz performance.
 
 
-### Extended editor and Media Inspector — Nightly
+### Extended editor and Media Inspector
 - On the disposable synthetic library, run `scripts/visual-gallery-editor-audit.py` after the ordinary visual smoke. Review every screenshot and `issues.json`; a missing target is not a visual pass. Cover 320/390 dp, short landscape, tablet, dark, and 200% text.
 - Check Controls / Balanced / Canvas workspace modes and the tablet divider with real drags; test cancellation and orientation changes. Light/Curves, Color/Split tone/HSL, Effects, Crop and Camera Lab must stay reachable without clipped values. Export options can scroll; the action remains visible.
 - Verify Media Inspector quick actions, tags/person chips, year/month picker and recorded source provenance. Metadata fields and audio must stay local and editing or cancelling them must not alter the original file or EXIF. Vault remains protected; never disable FLAG_SECURE for screenshots.
 - Exercise opaque navigation in light and dark themes, scroll reversal and separately verify an actual JPEG export with MediaStore pending-state check and original SHA-256. This is not yet pixel-accurate preview/export, RAW/HDR, or real-device performance proof.
 
-### Media tools — Nightly
+### Media tools
 - Convert & compress: JPG/PNG/WebP, MP4/H.264 or HEVC when encoder available; test a target size, cancellation, low disk, invalid URI, transparency, rotation, and preserved originals. See [compression QA](MEDIA-COMPRESSION.md).
 - Batch rename: 1–100 visible files; check adaptive grid at 320/360/390 dp, tablet, landscape and large fonts; photo/video/search/selected filters, selection order and persistent bottom action. Preview all patterns, confirm Android consent, test denial, stale source, case-insensitive conflicts, identical file names in separate folders, and partial success. Only rename, never overwrite.
 - Moments: optional Stack similar shots, newest-relative 14-day window and 192 candidate cap; compare on/off, choose cover, expand/unstack in view, selection cover-only until expanded; no file moves or deletions. Verify fast scroll remains responsive with 10,000+ items.

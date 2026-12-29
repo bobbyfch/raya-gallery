@@ -83,11 +83,7 @@ avatar. Upload own photo remains.
 
 ## Updates
 
-The update channel is derived from the installed build's versionName
-(`-nightly.` / `-rc.N` / plain), never a user setting, so Nightly users
-keep receiving Nightly and Stable users stay on Stable. Launch checking
-runs only when "Cek pembaruan otomatis" is on (default on); the manual
-check in Settings always works.
+Automatic stable checks run at most daily when enabled. Manual checks remain available. Dismissing an update leaves the gallery open.
 
 ## Reset
 
@@ -101,7 +97,7 @@ checks and update notifications back on.
 
 - Static trace from `RayaSettings`/`SettingsScreen` to consumers,
   source-check scripts, and unit tests for pinning, migration, reset
-  scope, six colors/icons/avatars and build-derived channel.
+  scope, six colors/icons/avatars and stable version parsing.
 - CI is the compile gate; physical-device QA (POCO F6) is separate and
   still required for launcher redraw, TalkBack, font scale and playback.
 
