@@ -29,6 +29,32 @@ object MediaRepository {
 
     internal data class LibraryCheckpoint(val volume: String, val version: String, val generation: Long)
 
+    private data class ScanInventory(val checkpoint: LibraryCheckpoint,
+        val items: java.lang.ref.WeakReference<List<MediaItem>>,
+        val trashed: java.lang.ref.WeakReference<List<MediaItem>>)
+    @Volatile private var scanInventory: ScanInventory? = null
+
+    private fun rememberInventory(library: Library): Library {
+        library.checkpoint?.let { stamp ->
+            scanInventory = ScanInventory(stamp, java.lang.ref.WeakReference(library.items),
+                java.lang.ref.WeakReference(library.trashed))
+        }
+        return library
+    }
+
+    /** Reuse the exact already-loaded full-access library when MediaStore
+     * has not changed. Weak references impose no extra gallery retention;
+     * partial grants, provider resets, multiple volumes and failures fall back. */
+    suspend fun loadScanLibrary(context: Context): Library = withContext(Dispatchers.IO) {
+        val cached = scanInventory
+        val now = checkpoint(context)
+        val items = cached?.items?.get()
+        val trashed = cached?.trashed?.get()
+        if (cached != null && now != null && now == cached.checkpoint && items != null && trashed != null)
+            Library(items, trashed).apply { checkpoint = now }
+        else loadLibrary(context)
+    }
+
     private fun hasFullAccess(context: Context): Boolean {
         fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         return if (Build.VERSION.SDK_INT >= 33)
@@ -125,7 +151,7 @@ object MediaRepository {
                     all.all { it.volumeName == before.volume && it.generationModified > 0 }) {
                     checkpoint = before
                 }
-            }
+            }.let(::rememberInventory)
         } else {
             // Fallback rows do not establish a trustworthy delta checkpoint.
             val active = query(context, MediaStore.MATCH_EXCLUDE)
@@ -171,7 +197,7 @@ object MediaRepository {
                 checkpoint(context) != now)
                 return@withContext loadLibrary(context)
             if (changed.isEmpty() && plan.retainedIds.size == previousRows.size) {
-                return@withContext Library(previous.items, previous.trashed).apply { checkpoint = now }
+                return@withContext rememberInventory(Library(previous.items, previous.trashed).apply { checkpoint = now })
             }
             val next = previousRows.filterTo(ArrayList(inventory.size)) { it.id in plan.retainedIds }
             next.addAll(changed)
@@ -179,7 +205,7 @@ object MediaRepository {
             // Equal timestamps: keep provider-independent deterministic tie
             // order by ID for identical full/delta output.
             next.sortWith(compareByDescending<MediaItem> { it.sortTimeMs }.thenByDescending { it.id })
-            libraryFrom(next).apply { checkpoint = now }
+            rememberInventory(libraryFrom(next).apply { checkpoint = now })
         }
 
     private suspend fun readInventory(context: Context): List<LibraryRowStamp>? =

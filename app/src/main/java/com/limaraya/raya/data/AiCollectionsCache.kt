@@ -21,6 +21,9 @@ internal data class ObservedAiLabel(
     val unreadable: Boolean = false,
 )
 
+internal fun ObservedAiLabel.badgeObservation(): BadgeFlags? =
+    if (unreadable) null else BadgeFlags(ai = group != null)
+
 internal data class AiScanSource(val item: MediaItem, val revision: String, val cacheable: Boolean)
 
 /**
@@ -275,6 +278,30 @@ internal object AiCollectionsCache {
         }
         return sources
     }
+
+    /** Prefer the durable, more complete AI index over opening the file
+     * again for its small thumbnail badge. Unreadable rows are not negatives. */
+    suspend fun restoreBadges(context: Context, requests: List<BadgeDiskRequest>,
+        versions: Map<String, String>): Map<BadgeRevisionKey, BadgeFlags> =
+        withContext(Dispatchers.IO) {
+            if (requests.isEmpty()) return@withContext emptyMap()
+            val revisions = requests.mapNotNull { request ->
+                val item = request.item
+                if (item.id < 0 || item.trashed || item.uri.authority != MediaStore.AUTHORITY)
+                    null
+                else request.key to item.galleryScanRevision(versions[item.volumeName])
+            }
+            lock.withLock {
+                val labels = loadLocked(context)
+                buildMap {
+                    revisions.forEach { (key, revision) ->
+                        labels[revision]?.badgeObservation()?.let { flags ->
+                            put(key, flags)
+                        }
+                    }
+                }
+            }
+        }
 
     /** Lupakan kegagalan baca agar pemindaian berikutnya mencobanya lagi. */
     suspend fun forgetUnreadable(context: Context) {

@@ -116,6 +116,7 @@ import com.limaraya.raya.data.BadgeRevisionKey
 import com.limaraya.raya.data.BadgeDiskRequest
 import com.limaraya.raya.data.BadgeObservationDisk
 import com.limaraya.raya.data.cacheBadgeObservation
+import com.limaraya.raya.data.AiCollectionsCache
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.scanBadgeFlags
 import com.limaraya.raya.data.badgeRevisionKey
@@ -595,7 +596,16 @@ fun MediaGrid(
             }.toList()
             if (requests.isEmpty()) return@collectLatest
             requests.forEach { request -> badgeStates.publish(request.key, knownBadgeFlags(request.key)) }
-            val misses = requests.filter { cachedBadgeFlags(it.key) == null }
+            val indexed = AiCollectionsCache.restoreBadges(context.applicationContext, requests, versions)
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) return@collectLatest
+            requests.forEach { request ->
+                indexed[request.key]?.let {
+                    cacheBadgeObservation(request.item, it)
+                    badgeStates.publish(request.key, it)
+                }
+            }
+            val viewportOnly = requests.filter { it.key !in indexed }
+            val misses = viewportOnly.filter { cachedBadgeFlags(it.key) == null }
             val restored = BadgeObservationDisk.restore(misses, versions)
             if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) return@collectLatest
             misses.forEach { request ->
@@ -605,7 +615,7 @@ fun MediaGrid(
             }
             val pending = misses.filter { cachedBadgeFlags(it.key) == null }
             if (pending.isEmpty()) {
-                BadgeObservationDisk.record(context.applicationContext, requests, versions)
+                BadgeObservationDisk.record(context.applicationContext, viewportOnly, versions)
                 return@collectLatest
             }
             delay(if (badgeWorkNormal) 80L else 500L)
@@ -627,7 +637,7 @@ fun MediaGrid(
                 }
             }
             if (readyGeneration.matchesPresentation(currentReadyGeneration) && !gridState.isScrollInProgress) {
-                BadgeObservationDisk.record(context.applicationContext, requests, versions)
+                BadgeObservationDisk.record(context.applicationContext, viewportOnly, versions)
             }
         }
     }

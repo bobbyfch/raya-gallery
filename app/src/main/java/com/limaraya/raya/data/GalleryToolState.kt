@@ -71,12 +71,14 @@ internal fun MediaItem.galleryToolRevision(volumeVersion: String?): String {
     ))
 }
 
+private val revisionDigests = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
+
 internal fun galleryToolRevision(fields: List<Any>): String {
     val input = fields.joinToString("") { value ->
         val text = value.toString()
         "${text.length}:$text"
     }
-    val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+    val digest = revisionDigests.get()!!.digest(input.toByteArray())
     val hex = "0123456789abcdef"
     return CharArray(digest.size * 2).apply {
         digest.forEachIndexed { index, byte ->

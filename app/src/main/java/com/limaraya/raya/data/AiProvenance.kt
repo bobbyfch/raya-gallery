@@ -334,7 +334,12 @@ internal fun describeAiProvenance(
     if (action != null) return AiProvenance(action, provider, model,
         if (xmpAction != null) "IPTC Digital Source Type (XMP)" else "Content Credentials",
         softwareHint = softwareHint.takeIf { provider == null })
-    if (credentials.isNotEmpty() || texts.any(credentialsMarker::containsMatchIn)) {
+    if (credentials.isNotEmpty() || texts.any { text ->
+        // A match must contain one of these literal prefixes. Avoid a
+        // Unicode boundary regex over ordinary compressed binary payloads.
+        (text.contains("c2pa.", ignoreCase = true) || text.contains("content", ignoreCase = true)) &&
+            credentialsMarker.containsMatchIn(text)
+    }) {
         // A camera's credentials alone are not an AI declaration. A distinct
         // filename/header AI hint remains visible at low confidence.
         val hint = legacy?.let { thumbnailAiDetection(it, "") }
@@ -343,7 +348,9 @@ internal fun describeAiProvenance(
             softwareHint = softwareHint.takeIf { signerTools.singleOrNull() == null },
         )
     }
-    val aigc = (texts.mapNotNull { raw -> aigcDeclaration(raw.replace("&quot;", "\"")) } +
+    val aigc = (texts.mapNotNull { raw ->
+        if (raw.contains("aigc", ignoreCase = true)) aigcDeclaration(raw.replace("&quot;", "\"")) else null
+    } +
         listOfNotNull(png["aigc"]?.let { value -> aigcDeclaration(value) ?: aigcDeclaration("{\"AIGC\":$value}") }))
         .distinct().singleOrNull()
     if (aigc != null) return AiProvenance(if (aigc == "1") AiMediaAction.Labeled else AiMediaAction.Possible,

@@ -423,7 +423,7 @@ class AutoCollectionsWorker(
             AutoCollectionsState.update(only, id, AutoScanStatus.Running)
             sliceStartedMs = SystemClock.elapsedRealtime()
             publish(AutoScanProgress(only, 0, 0))
-            val library = MediaRepository.loadLibrary(context)
+            val library = MediaRepository.loadScanLibrary(context)
             if (library.loadFailed) {
                 val retry = runAttemptCount < 3
                 AutoCollectionsState.update(only, id,

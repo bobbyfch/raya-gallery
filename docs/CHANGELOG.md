@@ -5,6 +5,7 @@
 - 🌼 AI and Cleanup take turns and resume their saved progress.
 - ⚡ Background indexing steps aside while you browse or edit; the open review screen can scan at a gentler pace.
 - 🔋 Automatic work respects low battery, power saver and low storage, with fewer progress updates.
+- 🏷️ Cached AI results feed thumbnail badges directly; unchanged media libraries are reused and repeated metadata scans are reduced.
 
 ## v1.0.1 — Scanning & Cleanup
 

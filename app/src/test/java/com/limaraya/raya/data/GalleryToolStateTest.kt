@@ -12,6 +12,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GalleryToolStateTest {
+    @Test fun completeAiIndexCanSupplyBadgeWithoutOpeningOriginal() {
+        assertEquals(null, ObservedAiLabel(null, unreadable = true).badgeObservation())
+        assertEquals(BadgeFlags(ai = false), ObservedAiLabel(null).badgeObservation())
+        assertEquals(BadgeFlags(ai = true),
+            ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Uncertain, "OpenAI")).badgeObservation())
+    }
+
     @Test fun scanBudgetProtectsBrowsingAndOnlyRunsDemandedPhase() {
         val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
         val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
