@@ -3,9 +3,9 @@
 set -euo pipefail
 [[ "${RAYA_QA_DEVICE:-}" == disposable ]] || { echo 'Set RAYA_QA_DEVICE=disposable only on an isolated test device.' >&2; exit 2; }
 [[ -n "${ANDROID_SERIAL:-}" ]] || { echo 'Set ANDROID_SERIAL to the explicit QA device.' >&2; exit 2; }
-count="${1:?Expected synthetic PNG count (100, 10000 or 100000)}"
+count="${1:?Expected synthetic PNG count (100, 1000, 10000, 50000 or 100000)}"
 out="${2:?New output directory}"
-[[ "$count" =~ ^(100|10000|100000)$ ]] || exit 2
+[[ "$count" =~ ^(100|1000|10000|50000|100000)$ ]] || exit 2
 pkg=com.limaraya.raya
 mkdir "$out"
 adb get-state >/dev/null
@@ -49,7 +49,7 @@ else
 import sys
 import xml.etree.ElementTree as ET
 count = f"{int(sys.argv[1]):,}"
-labels = {f"{count} moments", f"{count} little moments worth celebrating"}
+labels = {f"{count} moments", count.replace(",", ".") + " momen"}
 try:
     root = ET.parse(sys.argv[2])
 except (ET.ParseError, OSError):

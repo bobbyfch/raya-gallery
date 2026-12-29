@@ -10,7 +10,9 @@ on:
         default: "100"
         options:
           - "100"
+          - "1000"
           - "10000"
+          - "50000"
           - "100000"
       visual_smoke:
         description: "Also capture synthetic-only visual smoke on 320dp phone and tablet layouts"

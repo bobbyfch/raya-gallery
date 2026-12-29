@@ -349,7 +349,7 @@ def self_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--count", type=int, choices=[100,10000,100000], default=100)
+    parser.add_argument("--count", type=int, choices=[100, 1000, 10000, 50000, 100000], default=100)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:

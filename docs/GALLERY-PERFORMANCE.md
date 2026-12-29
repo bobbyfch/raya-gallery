@@ -11,7 +11,7 @@ metrics have been measured by this repository change.
 
    `python3 scripts/generate-gallery-corpus.py /tmp/RayaSynthetic --count 10000`
 
-   Repeat separately for 100,000 items. The 100-item corpus is for smoke tests
+   Repeat in separate empty libraries with 1,000, 50,000 and 100,000 items. The 100-item corpus is for smoke tests
    only. Fixtures are distinct 96×96 PNGs split across folders of 1,000:
    they exercise enumeration, grouping, and scrolling at scale but are
    intentionally not representative of real camera decode cost or duplicate scanning.
