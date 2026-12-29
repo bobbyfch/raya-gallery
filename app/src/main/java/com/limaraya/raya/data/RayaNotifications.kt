@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.limaraya.raya.MainActivity
 import com.limaraya.raya.R
@@ -83,10 +84,19 @@ internal object RayaNotifications {
     private const val KEY_NOTIFIED_UPDATE = "notified_update"
 
     fun granted(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
+        (Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(
                 context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
+                PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** Missing channel is not blocked: Android lets us create it on first use. */
+    fun channelEnabled(context: Context, channelId: String): Boolean {
+        if (!granted(context)) return false
+        val notificationManager = manager(context) ?: return false
+        return notificationManager.getNotificationChannel(channelId)?.importance !=
+            NotificationManager.IMPORTANCE_NONE
+    }
 
     private fun manager(context: Context): NotificationManager? =
         context.getSystemService(NotificationManager::class.java)
@@ -143,6 +153,7 @@ internal object RayaNotifications {
         val versionKey = release.apkName.ifBlank { release.tag }
         if (prefs.getString(KEY_NOTIFIED_UPDATE, null) == versionKey) return false
         ensureUpdateChannel(context)
+        if (!channelEnabled(context, UPDATE_CHANNEL_ID)) return false
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
             .setRayaFlowerIcons(context)
             .setContentTitle(t("Raya update available", "Pembaruan Raya tersedia"))
@@ -153,7 +164,8 @@ internal object RayaNotifications {
             .setSilent(true)
             .build()
         return runCatching {
-            manager(context)?.notify(UPDATE_NOTIFICATION_ID, notification)
+            val notificationManager = manager(context) ?: return false
+            notificationManager.notify(UPDATE_NOTIFICATION_ID, notification)
             prefs.edit().putString(KEY_NOTIFIED_UPDATE, versionKey).apply()
             true
         }.getOrDefault(false)
@@ -176,13 +188,17 @@ internal object RayaNotifications {
         private var lastNotifyMs = 0L
         private var lastPercent = -1
         private val token = nextToken()
+        // PendingIntent identity includes requestCode, not extras. Distinct
+        // sessions must not replace another operation's Stop action.
+        private val notificationTag = "file-operation-$token"
+        private val stopRequestCode = token.toInt()
 
         init {
-            if (onStopRequest != null) stopCallbacks[token] = onStopRequest
+            if (onStopRequest != null) synchronized(stopCallbacks) { stopCallbacks[token] = onStopRequest }
         }
 
         fun onProgress(processed: Int, total: Int) {
-            if (!granted(context) || total <= 0) return
+            if (!channelEnabled(context, FILE_CHANNEL_ID) || total <= 0) return
             val now = System.currentTimeMillis()
             val elapsed = now - startedAtMs
             if (!shown) {
@@ -211,7 +227,7 @@ internal object RayaNotifications {
                 builder.addAction(
                     0, t("Stop", "Berhenti"),
                     PendingIntent.getBroadcast(
-                        context, 7305,
+                        context, stopRequestCode,
                         Intent(context, FileOperationActionReceiver::class.java)
                             .setAction(ACTION_STOP_FILE_OPERATION)
                             .putExtra(EXTRA_TOKEN, token),
@@ -219,13 +235,13 @@ internal object RayaNotifications {
                     ),
                 )
             }
-            runCatching { manager(context)?.notify(FILE_NOTIFICATION_ID, builder.build()) }
+            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, builder.build()) }
         }
 
         /** Hasil akhir jujur; hanya tampil bila progresnya pernah tampil. */
         fun finish(succeeded: Int, failed: Int, skipped: Int, total: Int, stopped: Boolean) {
-            stopCallbacks.remove(token)
-            if (!shown || !granted(context)) return
+            synchronized(stopCallbacks) { stopCallbacks.remove(token) }
+            if (!shown || !channelEnabled(context, FILE_CHANNEL_ID)) return
             val title = when {
                 stopped -> t("File operation stopped", "Operasi berkas berhenti")
                 failed > 0 -> t("Finished with problems", "Selesai dengan masalah")
@@ -247,13 +263,13 @@ internal object RayaNotifications {
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .build()
-            runCatching { manager(context)?.notify(FILE_NOTIFICATION_ID, notification) }
+            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, notification) }
         }
 
         /** Terputus (kunci/dispose): bukan sukses, sebut berhenti. */
         fun interrupted(processed: Int, total: Int) {
-            stopCallbacks.remove(token)
-            if (!shown || !granted(context)) return
+            synchronized(stopCallbacks) { stopCallbacks.remove(token) }
+            if (!shown || !channelEnabled(context, FILE_CHANNEL_ID)) return
             val notification = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
                 .setRayaFlowerIcons(context)
                 .setContentTitle(t("File operation stopped", "Operasi berkas berhenti"))
@@ -265,17 +281,18 @@ internal object RayaNotifications {
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .build()
-            runCatching { manager(context)?.notify(FILE_NOTIFICATION_ID, notification) }
+            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, notification) }
         }
     }
 
     private val stopCallbacks = mutableMapOf<Long, () -> Unit>()
-    @Volatile private var tokenSeq = 0L
+    @Volatile private var tokenSeq = android.os.SystemClock.elapsedRealtimeNanos()
 
     private fun nextToken(): Long = synchronized(stopCallbacks) { ++tokenSeq }
 
     internal fun requestStop(token: Long) {
-        stopCallbacks[token]?.invoke()
+        val callback = synchronized(stopCallbacks) { stopCallbacks[token] }
+        callback?.invoke()
     }
 
     const val ACTION_STOP_FILE_OPERATION = "com.limaraya.raya.STOP_FILE_OPERATION"

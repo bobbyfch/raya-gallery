@@ -134,20 +134,24 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
 
 /** This tool reads only the bounded provenance blocks, not GPS/EXIF or pixels. */
 internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): ObservedAiLabel? =
-    withContext(Dispatchers.IO) {
-        val header = runCatching {
+    runInterruptible(Dispatchers.IO) {
+        val header = (try {
             context.contentResolver.openInputStream(item.uri)?.use { it.readNBytesCompat(512 * 1024) }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null })
+        ?.takeIf { it.isNotEmpty() } ?: return@runInterruptible null
         val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
         val headerDetection = detectAiSource(header)
         val legacy = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
         val software = if (item.isVideo) null else runCatching {
             ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
         }.getOrNull()
-        currentCoroutineContext().ensureActive()
-        cacheBadgeObservation(item,
-            BadgeFlags(ai = thumbnailAiDetection(headerDetection, item.name) != null))
-        ObservedAiLabel(describeAiProvenance(listOfNotNull(header, tail), legacy, software)?.let(::aiCollectionGroup))
+        if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
+        val group = describeAiProvenance(listOfNotNull(header, tail), legacy, software)?.let(::aiCollectionGroup)
+        if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
+        cacheBadgeObservation(item, BadgeFlags(ai = group != null ||
+            thumbnailAiDetection(headerDetection, item.name) != null))
+        ObservedAiLabel(group)
     }
 
 /** Some MP4/MOV encoders append metadata after the video data. Details only. */

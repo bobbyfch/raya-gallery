@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -33,6 +34,8 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.ObservedAiLabel
 import com.limaraya.raya.data.PrefsStore
+import com.limaraya.raya.data.RayaNotifications
+import com.limaraya.raya.data.needsSmartScan
 import com.limaraya.raya.data.SmartInsight
 import com.limaraya.raya.data.SmartInsightsCache
 import com.limaraya.raya.data.exactCandidates
@@ -41,7 +44,6 @@ import com.limaraya.raya.data.readAiCollectionLabel
 import com.limaraya.raya.data.readSmartInsight
 import com.limaraya.raya.data.setRayaFlowerIcons
 import com.limaraya.raya.data.t
-import com.limaraya.raya.data.autoCollectionsShouldRun
 import com.limaraya.raya.data.visibleLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -54,6 +56,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Pengelompokan otomatis Sumber AI di belakang layar.
@@ -65,6 +68,10 @@ import kotlinx.coroutines.withContext
  * agar progres + jeda terlihat di bilah notifikasi, sheet boleh ditutup.
  */
 internal enum class AutoScanPhase { Ai, Smart }
+internal enum class AutoScanStatus { Idle, Queued, Running, Complete, Failed }
+
+internal fun scanWorkName(phase: AutoScanPhase): String =
+    if (phase == AutoScanPhase.Ai) "raya-auto-collections-ai" else "raya-auto-collections-smart"
 
 internal data class AutoScanProgress(
     val phase: AutoScanPhase,
@@ -74,7 +81,40 @@ internal data class AutoScanProgress(
 )
 
 internal object AutoCollectionsState {
+    // Separate progress prevents one scan hiding or clearing the other.
     val progress = MutableStateFlow<AutoScanProgress?>(null)
+    val aiProgress = MutableStateFlow<AutoScanProgress?>(null)
+    val smartProgress = MutableStateFlow<AutoScanProgress?>(null)
+    val aiStatus = MutableStateFlow(AutoScanStatus.Idle)
+    val smartStatus = MutableStateFlow(AutoScanStatus.Idle)
+    fun progressFor(phase: AutoScanPhase) = if (phase == AutoScanPhase.Ai) aiProgress else smartProgress
+    fun statusFor(phase: AutoScanPhase) = if (phase == AutoScanPhase.Ai) aiStatus else smartStatus
+    private val owners = mutableMapOf<AutoScanPhase, java.util.UUID>()
+    @Synchronized fun start(phase: AutoScanPhase, id: java.util.UUID) {
+        owners[phase] = id
+        statusFor(phase).value = AutoScanStatus.Running
+    }
+    @Synchronized fun update(phase: AutoScanPhase, id: java.util.UUID, status: AutoScanStatus) {
+        if (owners[phase] == id) statusFor(phase).value = status
+    }
+    @Synchronized fun report(phase: AutoScanPhase, id: java.util.UUID, value: AutoScanProgress) {
+        if (owners[phase] == id) setProgress(phase, value)
+    }
+    @Synchronized fun finish(phase: AutoScanPhase, id: java.util.UUID) {
+        if (owners[phase] == id) {
+            owners.remove(phase)
+            setProgress(phase, null)
+        }
+    }
+    @Synchronized fun reset(phase: AutoScanPhase) {
+        owners.remove(phase)
+        setProgress(phase, null)
+        statusFor(phase).value = AutoScanStatus.Idle
+    }
+    private fun setProgress(phase: AutoScanPhase, value: AutoScanProgress?) {
+        progressFor(phase).value = value
+        progress.value = aiProgress.value ?: smartProgress.value
+    }
     /** Jeda persisten: pemicu pasif tidak menghidupkan lagi sampai dilanjutkan. */
     val paused = MutableStateFlow(false)
     /** Naik tiap checkpoint Sumber AI agar kartu/sheet membaca cache segar. */
@@ -87,6 +127,7 @@ internal object AutoCollections {
     private const val UNIQUE_WORK = "raya-auto-collections"
     private const val PERIODIC_WORK = "raya-auto-collections-periodic"
     internal const val KEY_ONLY = "only"
+    internal const val KEY_EXPLICIT = "explicit"
     internal const val ACTION_PAUSE = "com.limaraya.raya.AUTO_COLLECTIONS_PAUSE"
     internal const val ACTION_RESUME = "com.limaraya.raya.AUTO_COLLECTIONS_RESUME"
     internal const val CHANNEL_ID = "raya-auto-collections-v2"
@@ -115,7 +156,9 @@ internal object AutoCollections {
     fun pause(context: Context) {
         setPaused(context, true)
         cancel(context)
-        AutoCollectionsState.progress.value = null
+        AutoScanPhase.entries.forEach { phase ->
+            AutoCollectionsState.reset(phase)
+        }
     }
 
     /**
@@ -126,7 +169,7 @@ internal object AutoCollections {
     fun resume(context: Context, only: AutoScanPhase? = null, initialDelaySeconds: Long = 0) {
         setPaused(context, false)
         dismissPausedNotification(context)
-        enqueueInternal(context, only, initialDelaySeconds)
+        enqueueInternal(context, only, initialDelaySeconds, explicit = true, restartQueued = true)
         schedulePeriodic(context)
     }
 
@@ -211,24 +254,42 @@ internal object AutoCollections {
         schedulePeriodic(context)
     }
 
-    /** Picu pemindaian otomatis sekarang; yang sudah jalan tidak didobel. */
+    /** A screen-specific request is explicit; passive refreshes obey preferences. */
     fun enqueue(context: Context, only: AutoScanPhase? = null) {
         if (isPaused(context)) return
-        enqueueInternal(context, only, 0)
+        enqueueInternal(context, only, 0, explicit = only != null)
     }
 
-    private fun enqueueInternal(context: Context, only: AutoScanPhase?, initialDelaySeconds: Long) {
-        val request = OneTimeWorkRequestBuilder<AutoCollectionsWorker>()
-            .setInputData(workDataOf(KEY_ONLY to only?.name))
-            .setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+    private fun enqueueInternal(context: Context, only: AutoScanPhase?,
+        initialDelaySeconds: Long, explicit: Boolean, restartQueued: Boolean = false) {
+        val manager = WorkManager.getInstance(context.applicationContext)
+        // Retire the old shared queue on upgrade. KEEP now deduplicates
+        // each phase, rather than dropping Cleanup behind an AI scan.
+        manager.cancelUniqueWork(UNIQUE_WORK)
+        val phases = if (only == null) AutoScanPhase.entries else listOf(only)
+        for (phase in phases) {
+            val state = AutoCollectionsState.statusFor(phase)
+            val running = state.value == AutoScanStatus.Running
+            if (!running) state.value = AutoScanStatus.Queued
+            val request = OneTimeWorkRequestBuilder<AutoCollectionsWorker>()
+                .setInputData(workDataOf(KEY_ONLY to phase.name, KEY_EXPLICIT to explicit))
+                .setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
+                .build()
+            manager.enqueueUniqueWork(scanWorkName(phase),
+                if (restartQueued && !running) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                request)
+        }
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK)
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.cancelUniqueWork(UNIQUE_WORK)
+        manager.cancelUniqueWork(PERIODIC_WORK)
+        AutoScanPhase.entries.forEach { phase ->
+            manager.cancelUniqueWork(scanWorkName(phase))
+            AutoCollectionsState.reset(phase)
+        }
     }
 
     /**
@@ -248,10 +309,7 @@ internal object AutoCollections {
     }
 
     fun notificationGranted(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
+        RayaNotifications.channelEnabled(context, CHANNEL_ID)
 
     /**
      * Minta izin notifikasi dari konteks tindakan pengguna (tombol
@@ -259,7 +317,8 @@ internal object AutoCollections {
      * tetap jalan, notifikasi muncul begitu izin diberikan.
      */
     fun requestNotificationPermission(activity: Activity) {
-        if (Build.VERSION.SDK_INT >= 33 && !notificationGranted(activity)) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(
                 activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7101)
         }
@@ -296,52 +355,102 @@ class AutoCollectionsWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
+    private val phase: AutoScanPhase? get() = inputData.getString(AutoCollections.KEY_ONLY)
+        ?.let { name -> AutoScanPhase.entries.firstOrNull { it.name == name } }
+    private var foregroundAttempted = false
+    private var foregroundStarted = false
+    private var lastNotificationMs = 0L
+    private var sliceStartedMs = 0L
+
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        foregroundInfo(AutoScanProgress(AutoScanPhase.Ai, 0, 0))
+        foregroundInfo(AutoScanProgress(phase ?: AutoScanPhase.Ai, 0, 0))
 
     override suspend fun doWork(): Result {
         val context = applicationContext
-        val only = inputData.getString(AutoCollections.KEY_ONLY)
-            ?.let { name -> AutoScanPhase.entries.firstOrNull { it.name == name } }
+        val only = phase
+        val explicit = inputData.getBoolean(AutoCollections.KEY_EXPLICIT, false)
+        only?.let { AutoCollectionsState.start(it, id) }
         return try {
             val prefs = PrefsStore(context).prefs.first()
-            // Worker berkala bisa jalan di proses segar sebelum
-            // MainActivity menyinkronkan bahasa; notifikasi harus
-            // mengikuti bahasa pilihan pengguna, bukan bawaan Inggris.
             I18n.mode = prefs.settings.language
-            if (!autoCollectionsShouldRun(
-                    prefs.settings.autoCollectionsEnabled, AutoCollections.isPaused(context))) {
+            if (AutoCollections.isPaused(context) ||
+                (!explicit && !prefs.settings.autoCollectionsEnabled)) {
+                only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Idle) }
                 return Result.success()
             }
+            // Existing periodic work is a dispatcher, not a concurrent
+            // third scanner. It shares the same phase-specific unique jobs.
+            if (only == null) {
+                AutoCollections.enqueue(context)
+                return Result.success()
+            }
+            sliceStartedMs = SystemClock.elapsedRealtime()
+            publish(AutoScanProgress(only, 0, 0))
             val library = MediaRepository.loadLibrary(context)
-            if (library.loadFailed) return Result.retry()
-            // Lingkup yang sama persis dengan UI: brankas bukan entri
-            // MediaStore, arsip + album tersembunyi + sampah dikeluarkan.
+            if (library.loadFailed) {
+                val retry = runAttemptCount < 3
+                AutoCollectionsState.update(only, id,
+                    if (retry) AutoScanStatus.Queued else AutoScanStatus.Failed)
+                return if (retry) Result.retry() else Result.failure()
+            }
             val visible = library.items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
-            var didWork = false
-            if (only == null || only == AutoScanPhase.Ai) didWork = scanAi(context, visible) || didWork
-            if (only == null || only == AutoScanPhase.Smart) didWork = scanSmart(context, visible) || didWork
-            if (didWork) notifyDone(context)
-            Result.success()
+            val result = if (only == AutoScanPhase.Ai) scanAi(context, visible) else scanSmart(context, visible)
+            AutoCollectionsState.update(only, id,
+                if (result.more) AutoScanStatus.Queued else AutoScanStatus.Complete)
+            if (!result.more && result.didWork) notifyDone(context, only)
+            if (result.more) Result.retry() else Result.success()
         } catch (e: CancellationException) {
+            only?.let {
+                AutoCollectionsState.update(it, id,
+                    if (AutoCollections.isPaused(context)) AutoScanStatus.Idle else AutoScanStatus.Queued)
+            }
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+            only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Failed) }
             Result.failure()
         } finally {
-            AutoCollectionsState.progress.value = null
+            only?.let { AutoCollectionsState.finish(it, id) }
         }
     }
 
+    private data class ScanResult(val didWork: Boolean, val more: Boolean = false)
+
+    // Stay within ordinary WorkManager's ten-minute window even if a
+    // foreground start is denied by an OEM or Android's quota policy.
+    private fun sliceExpired() = SystemClock.elapsedRealtime() - sliceStartedMs >= 240_000L
+
     private suspend fun publish(progress: AutoScanProgress) {
-        AutoCollectionsState.progress.value = progress
-        runCatching { setForeground(foregroundInfo(progress)) }
-        runCatching {
+        AutoCollectionsState.report(progress.phase, id, progress)
+        if (!foregroundAttempted) {
+            foregroundAttempted = true
+            try {
+                setForeground(foregroundInfo(progress))
+                foregroundStarted = true
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                // Permission denial or foreground restrictions do not
+                // prevent a short, checkpointed local scan.
+            }
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (foregroundStarted && (now - lastNotificationMs >= 1_000L ||
+                progress.processed == progress.total)) {
+            val info = foregroundInfo(progress)
+            try {
+                applicationContext.getSystemService(NotificationManager::class.java)
+                    ?.notify(info.notificationId, info.notification)
+            } catch (_: Exception) { /* in-app progress remains available */ }
+            lastNotificationMs = now
+        }
+        currentCoroutineContext().ensureActive()
+        try {
             setProgress(workDataOf(
                 "phase" to progress.phase.name,
                 "processed" to progress.processed,
                 "total" to progress.total,
             ))
-        }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* the persistent cache is independent of UI progress */ }
     }
 
     private fun foregroundInfo(progress: AutoScanProgress): ForegroundInfo {
@@ -383,15 +492,18 @@ class AutoCollectionsWorker(
             .build()
         return if (Build.VERSION.SDK_INT >= 34) {
             ForegroundInfo(
-                NOTIFICATION_ID, notification,
+                notificationId(progress.phase), notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
+            ForegroundInfo(notificationId(progress.phase), notification)
         }
     }
 
-    private fun notifyDone(context: Context) {
+    private fun notificationId(phase: AutoScanPhase) =
+        if (phase == AutoScanPhase.Ai) NOTIFICATION_ID else NOTIFICATION_ID + 10
+
+    private fun notifyDone(context: Context, phase: AutoScanPhase) {
         if (!AutoCollections.notificationGranted(context)) return
         ensureChannel(context)
         val openIntent = PendingIntent.getActivity(
@@ -402,17 +514,17 @@ class AutoCollectionsWorker(
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setRayaFlowerIcons(context)
-            .setContentTitle(t("Collections are up to date", "Koleksi sudah mutakhir"))
-            .setContentText(t(
-                "Collections were organized on this device.",
-                "Koleksi sudah dirapikan di perangkat ini."))
+            .setContentTitle(if (phase == AutoScanPhase.Ai)
+                t("AI scan finished", "Pindai Sumber AI selesai")
+                else t("Cleanup scan finished", "Pindai Bersih-bersih selesai"))
+            .setContentText(t("Review the results in Raya.", "Lihat hasilnya di Raya."))
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .setSilent(true)
             .build()
         runCatching {
             context.getSystemService(NotificationManager::class.java)
-                ?.notify(DONE_NOTIFICATION_ID, notification)
+                ?.notify(if (phase == AutoScanPhase.Ai) DONE_NOTIFICATION_ID else DONE_NOTIFICATION_ID + 10, notification)
         }
     }
 
@@ -420,10 +532,13 @@ class AutoCollectionsWorker(
 
     // ---- Sumber AI -------------------------------------------------------
 
-    private suspend fun scanAi(context: Context, visible: List<MediaItem>): Boolean {
+    private suspend fun scanAi(context: Context, visible: List<MediaItem>): ScanResult {
         val prepared = AiCollectionsCache.prepare(context, visible)
         val pending = prepared.sources.filter { it.revision !in prepared.cached }
-        if (pending.isEmpty()) return false
+        if (pending.isEmpty()) {
+            AiCollectionsCache.flush(context)
+            return ScanResult(false)
+        }
         val total = prepared.sources.size
         var processed = total - pending.size
         publish(AutoScanProgress(AutoScanPhase.Ai, processed, total))
@@ -436,10 +551,15 @@ class AutoCollectionsWorker(
             AutoCollectionsState.aiVersion.value++
         }
         var sinceCheckpoint = 0
+        var lastCheckpointMs = SystemClock.elapsedRealtime()
         try {
             for (source in pending) {
                 currentCoroutineContext().ensureActive()
-                val label = readAiCollectionLabel(context, source.item)
+                if (processed > total - pending.size && sliceExpired()) break
+                val label = try {
+                    withTimeoutOrNull(30_000L) { readAiCollectionLabel(context, source.item) }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
                 // Gagal baca diingat per revisi agar otomatisnya berhenti;
                 // file yang berubah revisinya akan dicoba lagi sendiri.
                 if (source.cacheable) {
@@ -447,15 +567,16 @@ class AutoCollectionsWorker(
                 }
                 processed++
                 sinceCheckpoint++
-                if (processed % 16 == 0 || processed == total) {
+                if (processed % 32 == 0 || processed == total || processed == total - pending.size + 1) {
                     publish(AutoScanProgress(AutoScanPhase.Ai, processed, total))
                 }
                 // Checkpoint lebih jarang: tiap checkpoint memicu bangun
                 // ulang indeks kartu/sheet, jadi 256 membuat pustaka 100k
                 // membayar ratusan pass O(n) untuk satu pemindaian.
-                if (sinceCheckpoint >= 1_024) {
+                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 10_000L) {
                     checkpoint()
                     sinceCheckpoint = 0
+                    lastCheckpointMs = SystemClock.elapsedRealtime()
                 }
             }
         } finally {
@@ -465,19 +586,22 @@ class AutoCollectionsWorker(
             withContext(NonCancellable) { AiCollectionsCache.flush(context) }
         }
         AutoCollectionsState.aiVersion.value++
-        return true
+        return ScanResult(processed > total - pending.size, processed < total)
     }
 
     // ---- Indeks smart: warna, buram, mirip, duplikat, EXIF --------------
 
-    private suspend fun scanSmart(context: Context, visible: List<MediaItem>): Boolean {
+    private suspend fun scanSmart(context: Context, visible: List<MediaItem>): ScanResult {
         val prepared = SmartInsightsCache.prepare(context, visible)
         val candidates = exactCandidates(visible)
         val pending = prepared.sources.filter { source ->
             val row = prepared.cached[source.revision]
-            row == null || (source.item.key in candidates && row.exactHash == null && !row.unreadable)
+            needsSmartScan(source.item.isVideo, source.item.key in candidates, row)
         }
-        if (pending.isEmpty()) return false
+        if (pending.isEmpty()) {
+            SmartInsightsCache.flush(context)
+            return ScanResult(false)
+        }
         val total = prepared.sources.size
         var processed = total - pending.size
         publish(AutoScanProgress(AutoScanPhase.Smart, processed, total))
@@ -489,25 +613,42 @@ class AutoCollectionsWorker(
             AutoCollectionsState.smartVersion.value++
         }
         var sinceCheckpoint = 0
+        var lastCheckpointMs = SystemClock.elapsedRealtime()
         try {
             for (source in pending) {
                 currentCoroutineContext().ensureActive()
+                if (processed > total - pending.size && sliceExpired()) break
                 val existing = prepared.cached[source.revision]
-                var row = existing ?: readSmartInsight(context, source.item)
-                    ?: SmartInsight(unreadable = true)
-                if (source.item.key in candidates && row.exactHash == null && !row.unreadable) {
-                    exactFileHash(context, source.item)?.let { row = row.copy(exactHash = it) }
+                var row = if (existing == null ||
+                    (!source.item.isVideo && existing.dHash == null && !existing.visualAttempted)) {
+                    (withTimeoutOrNull(30_000L) { readSmartInsight(context, source.item) }
+                        ?: SmartInsight(unreadable = true)).copy(
+                        visualAttempted = true,
+                        exactHash = existing?.exactHash,
+                        exactHashAttempted = existing?.exactHashAttempted ?: false,
+                    )
+                } else existing
+                if (source.item.key in candidates && row.exactHash == null && !row.exactHashAttempted) {
+                    val hash = withTimeoutOrNull(90_000L) { exactFileHash(context, source.item) }
+                    row = row.copy(exactHash = hash, exactHashAttempted = true)
                 }
                 if (source.cacheable) updates[source.revision] = row
                 processed++; sinceCheckpoint++
-                if (processed % 16 == 0 || processed == total) {
+                if (processed % 32 == 0 || processed == total || processed == total - pending.size + 1) {
                     publish(AutoScanProgress(AutoScanPhase.Smart, processed, total))
                 }
-                if (sinceCheckpoint >= 128) { checkpoint(); sinceCheckpoint = 0 }
+                if (sinceCheckpoint >= 1_024 || SystemClock.elapsedRealtime() - lastCheckpointMs >= 10_000L) {
+                    checkpoint()
+                    sinceCheckpoint = 0
+                    lastCheckpointMs = SystemClock.elapsedRealtime()
+                }
             }
-        } finally { checkpoint() }
+        } finally {
+            checkpoint()
+            withContext(NonCancellable) { SmartInsightsCache.flush(context) }
+        }
         AutoCollectionsState.smartVersion.value++
-        return true
+        return ScanResult(processed > total - pending.size, processed < total)
     }
 
     private companion object {

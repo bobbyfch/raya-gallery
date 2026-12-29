@@ -43,7 +43,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -67,6 +66,7 @@ import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.SmartInsight
 import com.limaraya.raya.data.SmartInsightsCache
 import com.limaraya.raya.data.dayLabel
+import com.limaraya.raya.data.exactCandidates
 import com.limaraya.raya.data.exactDuplicateGroups
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
@@ -75,6 +75,7 @@ import com.limaraya.raya.data.reclaimableBytes
 import com.limaraya.raya.feature.collections.AutoCollections
 import com.limaraya.raya.feature.collections.AutoCollectionsState
 import com.limaraya.raya.feature.collections.AutoScanPhase
+import com.limaraya.raya.feature.collections.AutoScanStatus
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.SelectionActionId
@@ -91,8 +92,19 @@ import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.trashRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class CleanupAnalysis(
+    val exact: List<List<MediaItem>>,
+    val similar: List<List<MediaItem>>,
+    val blurry: List<MediaItem>,
+    val exactMissing: Int,
+    val similarMissing: Int,
+    val blurMissing: Int,
+)
 
 private enum class CleanupTab {
     Duplikat, Mirip, Buram, Tinjau;
@@ -128,39 +140,79 @@ fun CleanupScreen(
     var sentToTrash by remember { mutableStateOf<Set<String>>(emptySet()) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var threshold by remember { mutableStateOf(6f) }
+    var appliedThreshold by remember { mutableStateOf(6) }
     var keeperOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var saveCollection by remember { mutableStateOf<List<MediaItem>?>(null) }
     var collectionName by remember { mutableStateOf("") }
     var savingCollection by remember { mutableStateOf(false) }
 
-    val progress by AutoCollectionsState.progress.collectAsState()
+    val progress by AutoCollectionsState.smartProgress.collectAsState()
+    val status by AutoCollectionsState.smartStatus.collectAsState()
     val paused by AutoCollectionsState.paused.collectAsState()
     val smartVersion by AutoCollectionsState.smartVersion.collectAsState()
-    val scanning = progress?.phase == AutoScanPhase.Smart
+    val scanning = status == AutoScanStatus.Running || progress != null
     LaunchedEffect(Unit) {
         AutoCollections.isPaused(context)
         AutoCollections.enqueue(context, AutoScanPhase.Smart)
     }
-    val insights by produceState<Map<String, SmartInsight>>(emptyMap(), items, smartVersion) {
-        value = SmartInsightsCache.snapshot(context, items.filterNot { it.trashed })
-    }
     val visible = remember(items) { items.filterNot { it.trashed } }
-    val validKeys = remember(visible) { visible.mapTo(mutableSetOf()) { it.key } }
-    val exactGroups = remember(visible, insights) { exactDuplicateGroups(visible, insights) }
-    val similarGroups by produceState<List<List<MediaItem>>>(emptyList(), visible, insights, threshold) {
-        value = withContext(Dispatchers.Default) {
-            groupSimilarHashes(
-                visible.mapNotNull { item -> insights[item.key]?.dHash?.let { item to it } },
-                threshold.toInt(),
+    var insights by remember(visible) { mutableStateOf<Map<String, SmartInsight>?>(null) }
+    LaunchedEffect(visible, smartVersion) {
+        insights = try { SmartInsightsCache.snapshot(context, visible) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            AutoCollectionsState.smartStatus.value = AutoScanStatus.Failed
+            emptyMap()
+        }
+    }
+    val indexed = insights?.size ?: 0
+    // New analysis is explicitly pending; never present a stale result as if
+    // it were computed for the currently selected range or library revision.
+    var analysis by remember(visible, insights, appliedThreshold) {
+        mutableStateOf<CleanupAnalysis?>(null)
+    }
+    LaunchedEffect(visible, insights, appliedThreshold) {
+        val snapshot = insights ?: return@LaunchedEffect
+        analysis = withContext(Dispatchers.Default) {
+            val coroutine = currentCoroutineContext()
+            val exact = exactDuplicateGroups(visible, snapshot)
+            val exactKeys = exact.flatten().mapTo(hashSetOf()) { it.key }
+            val photos = visible.filterNot { it.isVideo }
+            val similar = groupSimilarHashes(
+                photos.mapNotNull { item ->
+                    if (item.key in exactKeys) null
+                    else snapshot[item.key]?.dHash?.let { item to it }
+                },
+                appliedThreshold,
+                checkCancelled = { coroutine.ensureActive() },
+            )
+            coroutine.ensureActive()
+            val blurry = photos.filter { !it.isScreenshot && snapshot[it.key]?.possiblyBlurry == true }
+                .sortedBy { snapshot[it.key]?.sharpness ?: Float.MAX_VALUE }
+            CleanupAnalysis(
+                exact, similar, blurry,
+                exactCandidates(visible).count { snapshot[it]?.exactHash == null },
+                photos.count { snapshot[it.key]?.dHash == null },
+                photos.count { !it.isScreenshot && snapshot[it.key]?.sharpness == null },
             )
         }
     }
-    val blurry = remember(visible, insights) {
-        visible.filter { !it.isVideo && !it.isScreenshot && insights[it.key]?.possiblyBlurry == true }
-            .sortedBy { insights[it.key]?.sharpness ?: Float.MAX_VALUE }
+    val validKeys = remember(visible) { visible.mapTo(mutableSetOf()) { it.key } }
+    val exactGroups = analysis?.exact.orEmpty()
+    val similarGroups = analysis?.similar.orEmpty()
+    val blurry = analysis?.blurry.orEmpty()
+    val potential = reclaimableBytes(exactGroups)
+    val incomplete = indexed < visible.size
+    val pending = analysis == null || scanning || status == AutoScanStatus.Queued || incomplete
+    fun coverageMessage(missing: Int): String = when {
+        paused -> t("Indexing paused. Resume to check more files.", "Indeks dijeda. Lanjutkan untuk memeriksa file.")
+        status == AutoScanStatus.Failed -> t("Indexing stopped. Tap retry to continue.", "Indeks terhenti. Ketuk ulang untuk melanjutkan.")
+        status == AutoScanStatus.Queued -> t("Waiting to index…", "Menunggu indeks…")
+        scanning || analysis == null -> t("Checking available files…", "Memeriksa file…")
+        incomplete -> t("Some files are not indexed yet. Tap retry.", "Sebagian file belum terindeks. Ketuk ulang.")
+        missing > 0 -> t("$missing files could not be checked.", "$missing file tidak bisa diperiksa.")
+        else -> t("All eligible files checked.", "Semua file yang sesuai telah diperiksa.")
     }
-    val indexed = insights.size
-    val potential = reclaimableBytes(exactGroups) + reclaimableBytes(similarGroups)
 
     fun groupId(group: List<MediaItem>): String = group.minOf { it.key }
     fun keeperOf(group: List<MediaItem>, preferLargest: Boolean): MediaItem {
@@ -187,7 +239,8 @@ fun CleanupScreen(
         visible.filter { it.key in selectedKeys && it.key !in protectedKeys }
     }
     val selectedSize = selectedItems.sumOf { it.sizeBytes }
-    LaunchedEffect(validKeys, protectedKeys) {
+    LaunchedEffect(validKeys, protectedKeys, analysis) {
+        if (analysis == null) return@LaunchedEffect
         selectedKeys = selectedKeys.filterTo(mutableSetOf()) { it in validKeys && it !in protectedKeys }
     }
 
@@ -262,7 +315,10 @@ fun CleanupScreen(
                             if (p != null && p.total > 0) t("Indexing ${p.processed} of ${p.total}…", "Mengindeks ${p.processed} dari ${p.total}…")
                             else t("Indexing…", "Mengindeks…")
                         }
-                        potential > 0 -> t(
+                        status == AutoScanStatus.Queued -> t("Waiting to index…", "Menunggu indeks…")
+                        status == AutoScanStatus.Failed -> t("Indexing stopped. Tap retry.", "Indeks terhenti. Ketuk ulang.")
+                        analysis == null -> t("Checking results…", "Memeriksa hasil…")
+                        potential > 0 && !incomplete && analysis?.exactMissing == 0 -> t(
                             "Up to ${formatSize(potential)} in extra copies.",
                             "Sampai ${formatSize(potential)} salinan ekstra.",
                         )
@@ -287,7 +343,13 @@ fun CleanupScreen(
             } else {
                 NativeIconAction(
                     R.drawable.ic_editor_retry, t("Index again", "Indeks ulang"),
-                    onClick = { AutoCollections.enqueue(context, AutoScanPhase.Smart) },
+                    onClick = {
+                        scope.launch {
+                            SmartInsightsCache.forgetUnreadable(context)
+                            AutoCollectionsState.smartVersion.value++
+                            AutoCollections.resume(context, AutoScanPhase.Smart)
+                        }
+                    },
                 )
             }
             NativeIconAction(
@@ -361,9 +423,10 @@ fun CleanupScreen(
             when (tab) {
                 CleanupTab.Duplikat -> if (exactGroups.isEmpty()) {
                     EmptyState(
-                        title = t("No exact duplicates", "Tidak ada duplikat persis"),
-                        message = if (scanning) t("Indexing is still running.", "Indeks masih berjalan.")
-                            else t("Identical files will appear here automatically.", "File yang sama persis muncul di sini otomatis."),
+                        title = if (pending || (analysis?.exactMissing ?: 0) > 0)
+                            t("No confirmed duplicates yet", "Belum ada duplikat terkonfirmasi")
+                            else t("No exact duplicates", "Tidak ada duplikat persis"),
+                        message = coverageMessage(analysis?.exactMissing ?: 0),
                         icon = R.drawable.ic_native_copy,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -387,20 +450,23 @@ fun CleanupScreen(
                         Slider(
                             value = threshold,
                             onValueChange = { threshold = it },
-                            valueRange = 0f..16f,
-                            steps = 15,
+                            onValueChangeFinished = { appliedThreshold = threshold.toInt() },
+                            valueRange = 0f..8f,
+                            steps = 7,
                         )
                     }
                     Box(Modifier.weight(1f)) {
                         if (similarGroups.isEmpty()) EmptyState(
-                            title = t("No similar photos found", "Foto mirip tidak ditemukan"),
+                            title = if (pending || (analysis?.similarMissing ?: 0) > 0)
+                                t("No confirmed matches yet", "Belum ada foto mirip terkonfirmasi")
+                                else t("No similar photos found", "Foto mirip tidak ditemukan"),
                             icon = R.drawable.ic_raya_images_light,
-                            message = t("Similar shots can be different moments. Review before marking any.", "Foto mirip bisa momen berbeda. Tinjau sebelum menandai."),
+                            message = coverageMessage(analysis?.similarMissing ?: 0),
                             modifier = Modifier.fillMaxSize(),
                         ) else GroupList(
                             groups = similarGroups,
                             header = I18n.count(similarGroups.size, "group", "groups", "grup") +
-                                " · " + formatSize(reclaimableBytes(similarGroups)),
+                                " · " + t("Review before deleting", "Tinjau sebelum menghapus"),
                             keeperOf = { keeperOf(it, true) },
                             protectedKeys = protectedKeys,
                             selectedKeys = selectedKeys,
@@ -412,8 +478,10 @@ fun CleanupScreen(
                 }
                 CleanupTab.Buram -> if (blurry.isEmpty()) {
                     EmptyState(
-                        title = t("No blurry photos found", "Tidak ada foto buram"),
-                        message = t("Soft or out-of-focus photos will appear here. The check is a hint, not a verdict.", "Foto lembut atau tidak fokus muncul di sini. Ini petunjuk, bukan vonis."),
+                        title = if (pending || (analysis?.blurMissing ?: 0) > 0)
+                            t("No blurry photos flagged yet", "Belum ada foto ditandai buram")
+                            else t("No blurry photos found", "Tidak ada foto buram"),
+                        message = coverageMessage(analysis?.blurMissing ?: 0),
                         icon = R.drawable.ic_raya_images_light,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -429,7 +497,7 @@ fun CleanupScreen(
                     blurryOnly = true,
                 )
                 CleanupTab.Tinjau -> ReviewList(
-                    items = visible,
+                    items = currentTabItems(),
                     selectedKeys = selectedKeys,
                     protectedKeys = protectedKeys,
                     onToggle = ::toggle,
@@ -441,7 +509,7 @@ fun CleanupScreen(
             }
         }
         RouteSelectionBar(
-            state = if (selectedItems.isEmpty()) null else SelectionBarState(
+            state = if (selectedItems.isEmpty() || analysis == null) null else SelectionBarState(
                 count = selectedItems.size,
                 onClose = { selectedKeys = emptySet() },
                 subtitle = formatSize(selectedSize),
@@ -535,9 +603,9 @@ fun CleanupScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = allowTrash && reviewed.isNotEmpty() && sentToTrash.isEmpty(),
+                    enabled = allowTrash && analysis != null && reviewed.isNotEmpty() && sentToTrash.isEmpty(),
                     onClick = {
-                        if (reviewed.isNotEmpty()) {
+                        if (analysis != null && reviewed.isNotEmpty()) {
                             sentToTrash = reviewed.mapTo(mutableSetOf()) { it.key }
                             launchTrash(reviewed)
                         }

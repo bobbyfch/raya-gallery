@@ -48,6 +48,22 @@ internal fun mediaVolumeVersions(context: Context, volumes: Iterable<String>): M
     }.toMap()
 
 /** Store hashes of media identities, not filenames, URIs, photos or raw metadata. */
+// OEM providers may omit GENERATION_MODIFIED. A valid volume epoch plus
+// both timestamps, size and identity is a conservative fallback. With no
+// trustworthy epoch/revision, keep results usable for this process only;
+// never reuse weak identities after a process restart.
+private val scanSessionEpoch = java.util.UUID.randomUUID().toString()
+
+internal fun scanRevisionEpoch(volumeVersion: String?, generation: Long, added: Long,
+    modified: Long, session: String): String =
+    if (!volumeVersion.isNullOrBlank() && (generation > 0 || (added > 0 && modified > 0)))
+        volumeVersion
+    else "session:$session:${volumeVersion.orEmpty()}"
+
+internal fun MediaItem.galleryScanRevision(volumeVersion: String?): String =
+    galleryToolRevision(scanRevisionEpoch(volumeVersion, generationModified, dateAddedSec,
+        dateModifiedSec, scanSessionEpoch))
+
 internal fun MediaItem.galleryToolRevision(volumeVersion: String?): String {
     return galleryToolRevision(listOf(
         volumeVersion.orEmpty(), volumeName, key, mimeType, name, relativePath,

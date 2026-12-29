@@ -93,7 +93,8 @@ internal fun AiCollectionsContent(
     var index by remember(items) { mutableStateOf<AiIndex<MediaItem>?>(null) }
     // Kunci sumber terpilih: provider huruf kecil, "" = tak diketahui.
     var selected by remember(items) { mutableStateOf<String?>(null) }
-    val progress by AutoCollectionsState.progress.collectAsState()
+    val progress by AutoCollectionsState.aiProgress.collectAsState()
+    val status by AutoCollectionsState.aiStatus.collectAsState()
     val aiVersion by AutoCollectionsState.aiVersion.collectAsState()
     // Otomatis di belakang layar: membuka sheet ini cukup, tidak ada
     // tombol pindai manual. Worker yang sama juga jalan berkala dan
@@ -103,9 +104,15 @@ internal fun AiCollectionsContent(
         AutoCollections.schedulePeriodic(context)
     }
     LaunchedEffect(items, aiVersion) {
-        index = AiCollectionsCache.index(context, items)
+        index = try { AiCollectionsCache.index(context, items) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            AutoCollectionsState.aiStatus.value = AutoScanStatus.Failed
+            null
+        }
     }
-    val active = progress?.phase == AutoScanPhase.Ai
+    val active = status == AutoScanStatus.Running || progress != null
+    val queued = status == AutoScanStatus.Queued
     val paused by AutoCollectionsState.paused.collectAsState()
     LaunchedEffect(Unit) { AutoCollections.isPaused(context) }
     val total = index?.total ?: 0
@@ -139,8 +146,16 @@ internal fun AiCollectionsContent(
             )
             if (group == null) {
                 if (index == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(t("Preparing…", "Menyiapkan…"),
+                    if (status == AutoScanStatus.Failed) {
+                        CollectionPrimaryAction(t("Retry scan", "Coba lagi"),
+                            icon = R.drawable.ic_raya_sparkle_light) {
+                            AutoCollections.resume(context, AutoScanPhase.Ai)
+                            AutoCollectionsState.aiVersion.value++
+                        }
+                    } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(if (status == AutoScanStatus.Failed)
+                        t("Could not read the index.", "Indeks tidak bisa dibaca.")
+                        else t("Preparing…", "Menyiapkan…"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (total == 0) {
@@ -151,7 +166,8 @@ internal fun AiCollectionsContent(
                             "Belum ada media yang terlihat di sini."),
                     )
                 } else {
-                    if (groups.isEmpty() && !active) {
+                    if (groups.isEmpty() && !active && !queued && !paused &&
+                        scanned + unreadableCount < total) {
                         CollectionHeroPanel(
                             headline = t("Which photos came from AI?",
                                 "Foto mana yang berasal dari AI?"),
@@ -178,6 +194,16 @@ internal fun AiCollectionsContent(
                             cancelText = t("Pause", "Jeda"),
                         ) { AutoCollections.pause(context) }
                     }
+                    if (queued && !paused) {
+                        Text(t("Waiting to continue…", "Menunggu giliran…"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (status == AutoScanStatus.Failed && !paused) {
+                        Text(t("Scan stopped. Retry to continue.", "Pemindaian terhenti. Coba lagi."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (paused && !active) {
                         CollectionHeroPanel(
                             headline = t("Automatic grouping paused", "Pengelompokan otomatis dijeda"),
@@ -196,7 +222,7 @@ internal fun AiCollectionsContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!active && scanned > 0 && groups.isEmpty() && scanned + unreadableCount >= total) {
+                    if (!active && !queued && unreadableCount == 0 && scanned > 0 && groups.isEmpty() && scanned >= total) {
                         CollectionEmptyPanel(
                             icon = R.drawable.ic_sparkles_editor,
                             title = t("No AI hints found", "Tidak ada petunjuk AI"),
@@ -234,7 +260,7 @@ internal fun AiCollectionsContent(
                     }
                 }
             }
-            if (!active && group == null && index != null &&
+            if (!active && !queued && !paused && group == null && index != null &&
                 unreadableCount > 0 && scanned + unreadableCount >= total) {
                 CollectionPrimaryAction(
                     text = t("Retry unreadable files", "Coba ulang file yang gagal dibaca"),
@@ -245,8 +271,8 @@ internal fun AiCollectionsContent(
                         AutoCollections.resume(context, AutoScanPhase.Ai)
                     }
                 }
-            } else if (!active && group == null && index != null &&
-                scanned + unreadableCount < total) {
+            } else if (!active && !paused && group == null && index != null &&
+                (status == AutoScanStatus.Failed || scanned + unreadableCount < total)) {
                 // Hanya muncul sesudah dijeda: lanjutkan sekarang, atau
                 // biarkan pemicu otomatis berikutnya yang melanjutkannya.
                 CollectionPrimaryAction(

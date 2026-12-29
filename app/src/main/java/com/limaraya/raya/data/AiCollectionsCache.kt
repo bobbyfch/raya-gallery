@@ -27,8 +27,7 @@ internal data class ObservedAiLabel(
 internal data class AiScanSource(val item: MediaItem, val revision: String, val cacheable: Boolean)
 
 /**
- * [cached] adalah tampilan hidup peta label di memori: hanya untuk lookup
- * per revisi, jangan diiterasi/dihitung (hitungan ada di [AiIndex]).
+ * [cached] adalah snapshot label untuk revisi dalam pustaka saat ini.
  */
 internal data class PreparedAiSources(
     val sources: List<AiScanSource>,
@@ -201,7 +200,12 @@ internal object AiCollectionsCache {
     suspend fun prepare(context: Context, items: List<MediaItem>): PreparedAiSources =
         withContext(Dispatchers.IO) {
             val sources = sourcesFor(context, items)
-            val cached = lock.withLock { loadLocked(context) }
+            val cached = lock.withLock {
+                val labels = loadLocked(context)
+                buildMap {
+                    sources.forEach { source -> labels[source.revision]?.let { put(source.revision, it) } }
+                }
+            }
             PreparedAiSources(sources, cached)
         }
 
@@ -262,8 +266,8 @@ internal object AiCollectionsCache {
         fun sourceOf(item: MediaItem): AiScanSource {
             val version = versions[item.volumeName]
             return AiScanSource(
-                item, item.galleryToolRevision(version),
-                version != null && item.generationModified > 0L,
+                item, item.galleryScanRevision(version),
+                true,
             )
         }
         // Hash pertama satu-satunya kerja O(n) yang tak terhindarkan;
@@ -271,7 +275,7 @@ internal object AiCollectionsCache {
         val sources = if (visible.size < 8_192) {
             visible.map(::sourceOf)
         } else coroutineScope {
-            val chunks = (visible.size / 4_096).coerceIn(2, 8)
+            val chunks = (visible.size / 4_096).coerceIn(2, 3)
             val chunkSize = (visible.size + chunks - 1) / chunks
             visible.chunked(chunkSize)
                 .map { chunk -> async(Dispatchers.Default) { chunk.map(::sourceOf) } }

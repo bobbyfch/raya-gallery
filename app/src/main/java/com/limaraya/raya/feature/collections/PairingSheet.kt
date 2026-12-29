@@ -1,6 +1,8 @@
 package com.limaraya.raya.feature.collections
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,6 +126,10 @@ internal fun PairingSheet(
     fun canPair() = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(
             "android.permission.ACCESS_LOCAL_NETWORK") == PackageManager.PERMISSION_GRANTED
     var localNetworkGranted by remember(context) { mutableStateOf(canPair()) }
+    var askedLocalNetwork by rememberSaveable { mutableStateOf(false) }
+    val requestLocalNetwork = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> localNetworkGranted = canPair() }
 
     fun stop() {
         job?.cancel()
@@ -322,13 +329,19 @@ internal fun PairingSheet(
             )
             if (!localNetworkGranted) {
                 CollectionErrorBanner(
-                    t("Android 17 needs local-network permission for pairing. Allow it in app settings, then come back.",
-                        "Android 17 butuh izin jaringan lokal untuk pairing. Izinkan di pengaturan aplikasi, lalu kembali."),
-                    t("Open settings", "Buka pengaturan"),
+                    t("Allow local-network access to send photos directly between these phones.",
+                        "Izinkan akses jaringan lokal untuk mengirim foto langsung antar-HP."),
+                    if (askedLocalNetwork) t("Open settings", "Buka pengaturan")
+                        else t("Allow", "Izinkan"),
                 ) {
-                    context.startActivity(Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null)))
+                    if (!askedLocalNetwork && Build.VERSION.SDK_INT >= 37) {
+                        askedLocalNetwork = true
+                        requestLocalNetwork.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                    } else {
+                        context.startActivity(Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
+                    }
                 }
             }
             error?.let { CollectionErrorBanner(it, null, null) }

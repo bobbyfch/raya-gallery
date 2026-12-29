@@ -5,6 +5,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.limaraya.raya.data.canManageMedia
 import com.limaraya.raya.data.RayaCollectionsStore
+import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.visibleLibrary
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.data.openManageMediaSettings
@@ -212,11 +213,26 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     // Status akses kelola media dibaca ulang tiap kembali dari pengaturan
     // sistem, supaya barisnya langsung menunjukkan aktif/belum.
     var manageMediaActive by remember { mutableStateOf(canManageMedia(context)) }
+    // Real Android status, not a preference pretending the OS granted access.
+    var notificationsAllowed by remember(context) { mutableStateOf(RayaNotifications.granted(context)) }
+    var groupingNotificationsAllowed by remember(context) {
+        mutableStateOf(RayaNotifications.channelEnabled(context, AutoCollections.CHANNEL_ID))
+    }
+    val activityManager = remember(context) { context.getSystemService(android.app.ActivityManager::class.java) }
+    val powerManager = remember(context) { context.getSystemService(android.os.PowerManager::class.java) }
+    var backgroundRestricted by remember(context) {
+        mutableStateOf(activityManager?.isBackgroundRestricted == true)
+    }
+    var powerSaving by remember(context) { mutableStateOf(powerManager?.isPowerSaveMode == true) }
     val settingsLifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(settingsLifecycle, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 manageMediaActive = canManageMedia(context)
+                notificationsAllowed = RayaNotifications.granted(context)
+                groupingNotificationsAllowed = RayaNotifications.channelEnabled(context, AutoCollections.CHANNEL_ID)
+                backgroundRestricted = activityManager?.isBackgroundRestricted == true
+                powerSaving = powerManager?.isPowerSaveMode == true
             }
         }
         settingsLifecycle.addObserver(observer)
@@ -612,8 +628,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             subtitle = t("Grouping, Trash, and history", "Pengelompokan, Sampah, dan riwayat"),
             icon = R.drawable.ic_photo_album,
             resetNote = t(
-                "Grouping turns off and deleting returns to Android Trash with confirmation. Search history is not deleted.",
-                "Pengelompokan mati dan hapus kembali ke Sampah Android dengan konfirmasi. Riwayat pencarian tidak ikut dihapus.",
+                "Grouping returns to its default and deletion uses Android Trash with confirmation. Search history is kept.",
+                "Pengelompokan kembali ke bawaan dan penghapusan memakai Sampah Android dengan konfirmasi. Riwayat pencarian tetap ada.",
             ),
             onReset = {
                 upd { it.resetSection(SettingsSection.Koleksi) }
@@ -634,6 +650,54 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         AutoCollections.dismissPausedNotification(context)
                     }
                 },
+                actionRow(
+                    id = "pengaturan-notifikasi",
+                    title = t("Notification settings", "Pengaturan notifikasi"),
+                    desc = when {
+                        !notificationsAllowed -> t("Blocked by Android. Scan progress stays in Raya.",
+                            "Diblokir Android. Progres pemindaian tetap ada di Raya.")
+                        !groupingNotificationsAllowed -> t("Grouping notifications are off.", "Notifikasi pengelompokan mati.")
+                        else -> t("On · manage grouping, files and updates", "Aktif · atur pengelompokan, berkas dan pembaruan")
+                    },
+                    buttonLabel = t("Open", "Buka"),
+                    enabled = true,
+                    destructive = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings
+                                        .ACTION_APP_NOTIFICATION_SETTINGS,
+                                ).putExtra(
+                                    android.provider.Settings.EXTRA_APP_PACKAGE,
+                                    context.packageName,
+                                ),
+                            )
+                        }
+                    },
+                ),
+                actionRow(
+                    id = "akses-latar-belakang",
+                    title = t("Background access", "Akses latar belakang"),
+                    desc = when {
+                        backgroundRestricted -> t("Restricted by Android. Scans may pause until Raya is opened.",
+                            "Dibatasi Android. Pemindaian bisa tertunda hingga Raya dibuka.")
+                        powerSaving -> t("Battery saver is on. Scans may be delayed.",
+                            "Hemat baterai aktif. Pemindaian bisa tertunda.")
+                        else -> t("Managed by Android. No extra access needed.", "Dikelola Android. Tidak perlu izin tambahan.")
+                    },
+                    buttonLabel = t("Open", "Buka"),
+                    enabled = true,
+                    destructive = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ))
+                        }
+                    },
+                ),
                 switchRow(
                     "stack-mirip", t("Group similar photos", "Kelompokkan foto mirip"),
                     t("Bursts and similar shots stack together. No photos are deleted.",
@@ -813,28 +877,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         "Satu kabar senyap per versi saat pembaruan tersedia."),
                     s.notifyUpdates,
                 ) { v -> upd { it.copy(notifyUpdates = v) } },
-                actionRow(
-                    id = "pengaturan-notifikasi",
-                    title = t("Notification settings", "Pengaturan notifikasi"),
-                    desc = t("Grouping, file operations, and updates, per category",
-                        "Pengelompokan, operasi berkas, dan pembaruan, per kategori"),
-                    buttonLabel = t("Open", "Buka"),
-                    enabled = true,
-                    destructive = false,
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings
-                                        .ACTION_APP_NOTIFICATION_SETTINGS,
-                                ).putExtra(
-                                    android.provider.Settings.EXTRA_APP_PACKAGE,
-                                    context.packageName,
-                                ),
-                            )
-                        }
-                    },
-                ),
                 RowDef("cek-update", t("Check for updates", "Cek pembaruan")) {
                     ActionRow(
                         t("Check for updates", "Cek pembaruan"),
@@ -1380,7 +1422,8 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
             group(t("Lock", "Kunci"), "kunci-app", "kunci-otomatis"),
         )
         "koleksi-hapus" -> listOf(
-            group(t("Grouping", "Pengelompokan"), "stack-mirip"),
+            group(t("Grouping", "Pengelompokan"), "pengelompokan-otomatis", "stack-mirip",
+                "pengaturan-notifikasi", "akses-latar-belakang"),
             group(t("Delete", "Hapus"), "mode-sampah", "izin-kelola-media"),
             group(t("Search", "Pencarian"), "hapus-riwayat"),
         )

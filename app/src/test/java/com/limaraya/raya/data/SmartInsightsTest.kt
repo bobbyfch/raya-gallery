@@ -10,6 +10,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmartInsightsTest {
+    @Test fun terminalReadFailuresDoNotLoopButOldIncompleteRowsAreRetried() {
+        val old = SmartInsight(unreadable = true)
+        assertTrue(needsSmartScan(false, false, old))
+        val tried = old.copy(visualAttempted = true, exactHashAttempted = true)
+        assertFalse(needsSmartScan(false, true, tried))
+        assertTrue(needsSmartScan(false, true, tried.copy(exactHashAttempted = false)))
+        assertTrue(needsSmartScan(true, true, null))
+        assertFalse(needsSmartScan(true, false, SmartInsight()))
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { SmartInsightsCache.write(it, mapOf("a".repeat(64) to tried)) }
+        val decoded = DataInputStream(ByteArrayInputStream(bytes.toByteArray())).use(SmartInsightsCache::read)
+        assertEquals(tried, decoded["a".repeat(64)])
+    }
+
+    @Test fun smartCacheRetainsMoreThanOldThirtyThousandLimit() {
+        val row = SmartInsight(dHash = 5, visualAttempted = true)
+        val rows = (0..30_000).associate { it.toString(16).padStart(64, '0') to row }
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { SmartInsightsCache.write(it, rows) }
+        val restored = DataInputStream(ByteArrayInputStream(bytes.toByteArray())).use(SmartInsightsCache::read)
+        assertEquals(rows.size, restored.size)
+        assertEquals(row, restored["0".repeat(64)])
+    }
+
 
     @Test fun dHashAndSharpness() {
         val flat = IntArray(72) { 128 }
@@ -20,6 +44,55 @@ class SmartInsightsTest {
         val soft = IntArray(32 * 32) { 128 }
         assertTrue(laplacianVariance(sharp, 32, 32) > laplacianVariance(soft, 32, 32))
         assertEquals(0f, laplacianVariance(soft, 32, 32), 0.01f)
+    }
+
+    @Test fun similarGroupsUseAnchorsRatherThanTransitiveEdges() {
+        // A~B, B~C, but A and C are not similar.
+        val a = 0x100L
+        val b = a xor 0b11L
+        val c = b xor 0b1100L
+        assertEquals(listOf(listOf("a", "b")), anchoredHashGroups(
+            listOf("a" to a, "b" to b, "c" to c), 2,
+        ))
+    }
+
+    @Test fun matchingHasNoArbitraryGroupCapAndChecksCancellation() {
+        // All 300 distinct fingerprints have exactly two rows.
+        val rows = (1..300).flatMap { listOf("a$it" to it.toLong(), "b$it" to it.toLong()) }
+        val groups = anchoredHashGroups(rows, 0)
+        assertEquals(300, groups.size)
+        assertTrue(groups.all { it.size == 2 })
+        var checks = 0
+        try {
+            anchoredHashGroups(rows, 6) {
+                if (++checks > 20) throw java.util.concurrent.CancellationException()
+            }
+            org.junit.Assert.fail("Expected cancellation")
+        } catch (_: java.util.concurrent.CancellationException) {
+            assertTrue(checks > 20)
+        }
+    }
+
+    @Test fun indexedAnchorSearchMatchesBruteForceReference() {
+        val random = java.util.Random(123)
+        val rows = (0 until 500).map { i ->
+            // Interleave random hashes and small variations.
+            i to (if (i % 3 == 0) random.nextLong() else (i / 3).toLong() shl 32 xor (i % 3).toLong())
+        }
+        for (radius in listOf(0, 2, 6, 8)) {
+            val expected = mutableListOf<Pair<Long, MutableList<Int>>>()
+            rows.forEach { (id, hash) ->
+                val match = expected.withIndex().map { (idx, entry) ->
+                    idx to java.lang.Long.bitCount(entry.first xor hash)
+                }.filter { it.second <= radius }.minWithOrNull(
+                    compareBy<Pair<Int, Int>> { it.second }.thenBy { it.first },
+                )
+                if (match == null) expected += hash to mutableListOf(id)
+                else expected[match.first].second.add(id)
+            }
+            assertEquals(expected.map { it.second }.filter { it.size > 1 },
+                anchoredHashGroups(rows, radius))
+        }
     }
 
     @Test fun paletteClassifiesDominantColors() {

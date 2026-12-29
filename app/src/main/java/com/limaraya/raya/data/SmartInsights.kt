@@ -2,12 +2,14 @@ package com.limaraya.raya.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.CancellationSignal
 import android.provider.MediaStore
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.max
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -62,6 +65,8 @@ data class SmartInsight(
     val hasLocation: Boolean? = null,
     val hdr: Boolean? = null,
     val unreadable: Boolean = false,
+    val exactHashAttempted: Boolean = false,
+    val visualAttempted: Boolean = false,
 ) {
     val colors: Set<PhotoColor> get() = PhotoColor.entries.filterTo(mutableSetOf()) {
         colorMask and (1 shl it.ordinal) != 0
@@ -78,8 +83,18 @@ internal data class PreparedSmart(
 
 internal object SmartInsightsCache {
     private const val schema = 1
-    private const val maxEntries = 30_000
+    private const val maxEntries = 150_000
+    private const val writeBatch = 4_096
+    private var stored: LinkedHashMap<String, SmartInsight>? = null
+    private var unwritten = 0
     private val lock = Mutex()
+    private data class SourcesEntry(
+        val items: WeakReference<List<MediaItem>>,
+        val volumes: Set<String>,
+        val versions: Map<String, String>,
+        val sources: List<SmartSource>,
+    )
+    private var sourcesEntry: SourcesEntry? = null
 
     internal fun read(input: DataInputStream): Map<String, SmartInsight> {
         if (input.readInt() != schema) return emptyMap()
@@ -97,6 +112,8 @@ internal object SmartInsightsCache {
                     hasLocation = when (input.readByte().toInt()) { 1 -> true; 0 -> false; else -> null },
                     hdr = when (input.readByte().toInt()) { 1 -> true; 0 -> false; else -> null },
                     unreadable = flags and 16 != 0,
+                    exactHashAttempted = flags and 32 != 0,
+                    visualAttempted = flags and 64 != 0,
                 ))
             }
         }
@@ -113,6 +130,8 @@ internal object SmartInsightsCache {
             if (row.exactHash != null) flags = flags or 4
             if (row.camera != null) flags = flags or 8
             if (row.unreadable) flags = flags or 16
+            if (row.exactHashAttempted) flags = flags or 32
+            if (row.visualAttempted) flags = flags or 64
             output.writeInt(flags)
             row.dHash?.let(output::writeLong)
             row.sharpness?.let(output::writeFloat)
@@ -124,24 +143,41 @@ internal object SmartInsightsCache {
         }
     }
 
-    private fun readSaved(context: Context): Map<String, SmartInsight> =
-        context.galleryToolFile("smart-insights.bin").readToolState(::read).orEmpty()
+    private fun loadLocked(context: Context): LinkedHashMap<String, SmartInsight> =
+        stored ?: LinkedHashMap(
+            context.galleryToolFile("smart-insights.bin").readToolState(::read).orEmpty()
+        ).also { stored = it }
+
+    private fun writeLocked(context: Context) {
+        val rows = stored ?: return
+        context.galleryToolFile("smart-insights.bin").writeToolState { write(it, rows) }
+        unwritten = 0
+    }
 
     suspend fun prepare(context: Context, items: List<MediaItem>): PreparedSmart =
         withContext(Dispatchers.IO) {
-            val visible = items.filter {
-                !it.trashed && it.uri.scheme == "content" && it.uri.authority == MediaStore.AUTHORITY
-            }.distinctBy { it.volumeName to it.key }
-            val versions = mediaVolumeVersions(context, visible.map(MediaItem::volumeName))
-            val sources = visible.map { item ->
-                val version = versions[item.volumeName]
-                SmartSource(item, item.galleryToolRevision(version),
-                    version != null && item.generationModified > 0L)
+            val entry = lock.withLock { sourcesEntry }
+            val sources = if (entry != null && entry.items.get() === items &&
+                mediaVolumeVersions(context, entry.volumes) == entry.versions) entry.sources
+            else {
+                val visible = items.filter {
+                    !it.trashed && it.uri.scheme == "content" && it.uri.authority == MediaStore.AUTHORITY
+                }.distinctBy { it.volumeName to it.key }
+                val volumes = visible.mapTo(mutableSetOf(), MediaItem::volumeName)
+                val versions = mediaVolumeVersions(context, volumes)
+                visible.map { item ->
+                    SmartSource(item, item.galleryScanRevision(versions[item.volumeName]), true)
+                }.also { built ->
+                    lock.withLock { sourcesEntry = SourcesEntry(WeakReference(items), volumes, versions, built) }
+                }
             }
-            val stored = lock.withLock { readSaved(context) }
-            PreparedSmart(sources, buildMap {
-                sources.forEach { s -> if (s.cacheable) stored[s.revision]?.let { put(s.revision, it) } }
-            })
+            val cached = lock.withLock {
+                val rows = loadLocked(context)
+                buildMap {
+                    sources.forEach { source -> rows[source.revision]?.let { put(source.revision, it) } }
+                }
+            }
+            PreparedSmart(sources, cached)
         }
 
     /** Snapshot untuk UI: hanya item yang diminta, kunci = MediaItem.key. */
@@ -156,9 +192,33 @@ internal object SmartInsightsCache {
         if (updates.isEmpty()) return
         withContext(Dispatchers.IO) {
             lock.withLock {
-                val file = context.galleryToolFile("smart-insights.bin")
-                file.writeToolState { write(it, mergeBoundedCacheRows(readSaved(context), updates, maxEntries)) }
+                val rows = loadLocked(context)
+                for ((revision, row) in updates) {
+                    rows.remove(revision)
+                    rows[revision] = row
+                    if (rows.size > maxEntries) {
+                        val it = rows.keys.iterator()
+                        it.next()
+                        it.remove()
+                    }
+                }
+                unwritten += updates.size
+                if (unwritten >= writeBatch) writeLocked(context)
             }
+        }
+    }
+
+    suspend fun flush(context: Context) = withContext(Dispatchers.IO) {
+        lock.withLock { if (unwritten > 0) writeLocked(context) }
+    }
+
+    suspend fun forgetUnreadable(context: Context) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val rows = loadLocked(context)
+            val removed = rows.entries.removeAll { (_, row) ->
+                row.unreadable || (row.exactHashAttempted && row.exactHash == null)
+            }
+            if (removed) writeLocked(context)
         }
     }
 }
@@ -251,26 +311,82 @@ internal fun analyzePixels(pixels32: IntArray, gray9x8: IntArray): SmartInsight 
     )
 }
 
-/** Grup mirip union-find jarak Hamming; deterministik, tanpa bitmap. */
+/**
+ * Exact band index of group anchors. A 64-bit signature split into r+1
+ * disjoint bands guarantees that any Hamming distance <= r shares at least
+ * one unchanged band. Deduplicate candidates, then check their real distance.
+ * Every member must match its own anchor, not a transitive chain; obsolete
+ * calculations stop promptly via the cancellation callback.
+ */
 internal fun groupSimilarHashes(
     rows: List<Pair<MediaItem, Long>>, threshold: Int = 6,
+    checkCancelled: () -> Unit = {},
 ): List<List<MediaItem>> {
-    if (rows.size < 2) return emptyList()
-    val parent = IntArray(rows.size) { it }
-    fun find(i: Int): Int {
-        var root = i; while (parent[root] != root) root = parent[root]
-        var cur = i; while (parent[cur] != root) { val next = parent[cur]; parent[cur] = root; cur = next }
-        return root
-    }
-    for (i in rows.indices) for (j in i + 1 until rows.size) {
-        if (java.lang.Long.bitCount(rows[i].second xor rows[j].second) <= threshold) {
-            val a = find(i); val b = find(j); if (a != b) parent[b] = a
+    val ordered = rows.asSequence()
+        // Flat/monotone signatures collide even across unrelated scenes.
+        .filter { !it.first.isVideo && it.second != 0L && it.second != -1L }
+        .distinctBy { it.first.key }
+        .sortedWith(compareByDescending<Pair<MediaItem, Long>> { it.first.sizeBytes }
+            .thenByDescending { it.first.sortTimeMs }.thenBy { it.first.key })
+        .toList()
+    return anchoredHashGroups(ordered, threshold, checkCancelled)
+        .sortedWith(compareByDescending<List<MediaItem>> { it.size }
+            .thenByDescending { group -> group.sumOf { it.sizeBytes } }
+            .thenBy { it.first().key })
+}
+
+internal fun <T> anchoredHashGroups(
+    ordered: List<Pair<T, Long>>, threshold: Int,
+    checkCancelled: () -> Unit = {},
+): List<List<T>> {
+    if (ordered.size < 2) return emptyList()
+    val radius = threshold.coerceIn(0, 8)
+    val bandCount = radius + 1
+    val bands = Array(bandCount) { HashMap<Long, MutableList<Int>>() }
+    val widths = IntArray(bandCount) { 64 / bandCount + if (it < 64 % bandCount) 1 else 0 }
+    val offsets = IntArray(bandCount)
+    for (i in 1 until bandCount) offsets[i] = offsets[i - 1] + widths[i - 1]
+    val masks = LongArray(bandCount) { if (widths[it] == 64) -1L else (1L shl widths[it]) - 1L }
+    fun key(hash: Long, band: Int) = (hash ushr offsets[band]) and masks[band]
+
+    val hashes = LongArray(ordered.size)
+    val groups = ArrayList<MutableList<T>>()
+    // Each group anchor can appear in multiple matching-band buckets.
+    val seen = IntArray(ordered.size)
+    for ((rowIndex, row) in ordered.withIndex()) {
+        checkCancelled()
+        val (item, hash) = row
+        val stamp = rowIndex + 1
+        var best = -1
+        var bestDistance = radius + 1
+        var checks = 0
+        search@ for (band in bands.indices) {
+            for (candidate in bands[band][key(hash, band)].orEmpty()) {
+                if ((++checks and 127) == 0) checkCancelled()
+                if (seen[candidate] == stamp) continue
+                seen[candidate] = stamp
+                val d = java.lang.Long.bitCount(hash xor hashes[candidate])
+                if (d <= radius && (d < bestDistance || (d == bestDistance && candidate < best))) {
+                    best = candidate
+                    bestDistance = d
+                    // Repeated full hashes have exactly one possible anchor.
+                    if (d == 0) break@search
+                }
+            }
+        }
+        if (best >= 0) {
+            groups[best].add(item)
+        } else {
+            val index = groups.size
+            hashes[index] = hash
+            groups.add(mutableListOf(item))
+            for (band in bands.indices) {
+                bands[band].getOrPut(key(hash, band)) { mutableListOf() }.add(index)
+            }
         }
     }
-    return rows.indices.groupBy(::find).values.filter { it.size > 1 }
-        .map { idx -> idx.map { rows[it].first }.sortedByDescending { it.sizeBytes } }
-        .sortedWith(compareByDescending<List<MediaItem>> { it.size }
-            .thenByDescending { g -> g.sumOf { it.sizeBytes } }).take(200)
+    checkCancelled()
+    return groups.filter { it.size > 1 }
 }
 
 internal fun exactDuplicateGroups(
@@ -293,24 +409,48 @@ internal suspend fun readSmartInsight(context: Context, item: MediaItem): SmartI
         try {
             var insight = SmartInsight()
             if (!item.isVideo) {
-                val thumb = runCatching {
-                    context.contentResolver.loadThumbnail(item.uri, Size(64, 64), CancellationSignal())
-                }.getOrNull()
+                val thumb = runInterruptible(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.loadThumbnail(item.uri, Size(64, 64), CancellationSignal())
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Some OEM providers cannot supply a thumbnail even for
+                        // a readable file. Decode a bounded sample, not the original.
+                        decodeSmartSample(context, item)
+                    }
+                }
                 if (thumb != null) {
                     try {
+                        currentCoroutineContext().ensureActive()
                         insight = analyzeBitmap(thumb)
                     } finally { thumb.recycle() }
                 }
-                val exifFacts = readExifFacts(context, item)
+                val exifFacts = runInterruptible(Dispatchers.IO) { readExifFacts(context, item) }
                 insight = insight.copy(
                     camera = exifFacts.first, hasLocation = exifFacts.second, hdr = exifFacts.third,
-                    unreadable = insight.dHash == null && exifFacts.first == null && exifFacts.second == null,
+                    unreadable = insight.dHash == null,
                 )
             }
             insight
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
     }
+
+private fun decodeSmartSample(context: Context, item: MediaItem): Bitmap? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sample > 128) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        context.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }
+} catch (cancelled: CancellationException) { throw cancelled }
+catch (_: Exception) { null }
 
 private fun analyzeBitmap(thumb: Bitmap): SmartInsight {
     fun pixels(width: Int, height: Int): IntArray {
@@ -337,7 +477,7 @@ private fun readExifFacts(context: Context, item: MediaItem): Triple<String?, Bo
             val buffer = ByteArray(256 * 1024); var total = 0
             while (total < buffer.size) {
                 val read = input.read(buffer, total, buffer.size - total)
-                if (read < 0) break; total += read
+                if (read <= 0) break; total += read
             }
             buffer.copyOf(total)
         }
@@ -356,28 +496,46 @@ private fun readExifFacts(context: Context, item: MediaItem): Triple<String?, Bo
 
 /** Hash penuh hanya untuk kandidat ukuran+dimensi sama. */
 internal suspend fun exactFileHash(context: Context, item: MediaItem): String? =
-    withContext(Dispatchers.IO) {
+    runInterruptible(Dispatchers.IO) {
         try {
             context.contentResolver.openInputStream(item.uri)?.use { input ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(64 * 1024)
+                var received = 0L
                 while (true) {
-                    currentCoroutineContext().ensureActive()
+                    if (Thread.currentThread().isInterrupted) throw CancellationException("Hash cancelled")
                     val read = input.read(buffer)
                     if (read < 0) break
-                    if (read > 0) digest.update(buffer, 0, read)
+                    if (read == 0) {
+                        // A provider that returns zero must not leave the loop spinning.
+                        val byte = input.read()
+                        if (byte < 0) break
+                        digest.update(byte.toByte())
+                        received++
+                    } else {
+                        digest.update(buffer, 0, read)
+                        received += read
+                    }
                 }
-                digest.digest().joinToString("") { "%02x".format(it) }
+                // Never group a short/truncated provider stream as an exact copy.
+                if (item.sizeBytes > 0 && received != item.sizeBytes) null
+                else digest.digest().joinToString("") { "%02x".format(it) }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
     }
 
-/** Kandidat duplikat persis: ukuran sama dan dimensi sama (video: durasi sama). */
+/** Byte-identical files must have the same size. Provider width/duration
+ * metadata can disagree after a refresh; never exclude a candidate on that.
+ * Full SHA-256, not this size prefilter, determines exact groups. */
 internal fun exactCandidates(items: List<MediaItem>): Set<String> =
     items.filter { it.sizeBytes > 0 }
-        .groupBy { listOf(it.sizeBytes, it.width, it.height, if (it.isVideo) it.durationMs else 0L) }
+        .groupBy { it.sizeBytes }
         .values.filter { it.size > 1 }.flatten().mapTo(mutableSetOf()) { it.key }
+
+internal fun needsSmartScan(isVideo: Boolean, exactCandidate: Boolean, row: SmartInsight?): Boolean =
+    row == null || (!isVideo && row.dHash == null && !row.visualAttempted) ||
+        (exactCandidate && row.exactHash == null && !row.exactHashAttempted)
 
 internal fun isNightHour(hour: Int): Boolean = hour >= 19 || hour < 5
 internal fun aspectKind(width: Int, height: Int): String = when {

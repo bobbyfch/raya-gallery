@@ -12,6 +12,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GalleryToolStateTest {
+    @Test fun weakMediaStoreRevisionsWorkWithoutPersistingAcrossUntrustedEpochs() {
+        assertEquals("epoch", scanRevisionEpoch("epoch", 0, 100, 120, "process-a"))
+        assertEquals("epoch", scanRevisionEpoch("epoch", 1, 0, 0, "process-b"))
+        assertNotEquals(scanRevisionEpoch(null, 0, 0, 0, "process-a"),
+            scanRevisionEpoch(null, 0, 0, 0, "process-b"))
+        assertEquals(scanRevisionEpoch(null, 0, 0, 0, "process-a"),
+            scanRevisionEpoch(null, 0, 0, 0, "process-a"))
+        assertNotEquals(scanRevisionEpoch("epoch", 0, 0, 0, "process-a"),
+            scanRevisionEpoch("epoch", 0, 0, 0, "process-b"))
+    }
+
+    @Test fun aiAndCleanupHaveIndependentUniqueQueueNames() {
+        val ai = com.limaraya.raya.feature.collections.scanWorkName(
+            com.limaraya.raya.feature.collections.AutoScanPhase.Ai)
+        val smart = com.limaraya.raya.feature.collections.scanWorkName(
+            com.limaraya.raya.feature.collections.AutoScanPhase.Smart)
+        assertNotEquals(ai, smart)
+        assertNotEquals("raya-auto-collections", ai)
+        assertNotEquals("raya-auto-collections", smart)
+    }
+
+    @Test fun staleWorkerCannotClearAnotherPhaseOrReplacement() {
+        val state = com.limaraya.raya.feature.collections.AutoCollectionsState
+        val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
+        val old = java.util.UUID.randomUUID()
+        val fresh = java.util.UUID.randomUUID()
+        val cleanup = java.util.UUID.randomUUID()
+        try {
+            state.start(ai, old)
+            state.start(smart, cleanup)
+            state.report(smart, cleanup, com.limaraya.raya.feature.collections.AutoScanProgress(smart, 2, 7))
+            state.start(ai, fresh)
+            state.report(ai, fresh, com.limaraya.raya.feature.collections.AutoScanProgress(ai, 8, 12))
+            state.finish(ai, old)
+            assertEquals(8, state.aiProgress.value?.processed)
+            assertEquals(2, state.smartProgress.value?.processed)
+            state.finish(ai, fresh)
+            assertEquals(null, state.aiProgress.value)
+            assertEquals(2, state.smartProgress.value?.processed)
+        } finally {
+            state.reset(ai)
+            state.reset(smart)
+        }
+    }
+
     @Test fun revisionsChangeForVolumeRebuildInPlaceEditAndFileRename() {
         val original = listOf("volume-revision", "sd-card", "content://media/external/images/media/1",
             "image/jpeg", "lampu.jpg", "Pictures/Unsorted/", 84L, 123L, 90L, 640L)

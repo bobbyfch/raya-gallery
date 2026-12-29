@@ -1,5 +1,14 @@
 # Raya Gallery
 
+## v1.0.1 — Scanning & Cleanup
+
+- 🌼 AI sources and Cleanup can run independently, remember progress and resume without starting from zero.
+- 🧹 Faster similar-photo grouping, accurate duplicate counts, clearer incomplete and unreadable-file results.
+- 🔔 Notification and background-access settings show Android's actual status. Scanning does not require notification permission.
+- 📲 Local device pairing requests the Android 17 network permission when needed.
+
+Install over your existing official version to keep your library, settings and collections.
+
 ## v1.0.0 — Raya Gallery 1.0
 
 **Raya Gallery’s first stable release** brings your camera roll, collections and photo editor together on Android 11 and later. You can browse and edit offline without an account.

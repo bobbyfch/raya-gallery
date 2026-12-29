@@ -26,6 +26,7 @@ Raya works offline on Android 11 and later. No account or ads.
 | --- | --- |
 | **Browse** | Switch between a regular grid and a mosaic. Zoom into a photo or watch a video with external subtitles. |
 | **Organize** | Pin a collection, mark favorites or remove an entry without deleting the photo. |
+| **Cleanup** | Find exact duplicates, similar shots and possibly blurry photos; review before moving anything to Trash. |
 | **Edit** | Start with a film preset, fine-tune the curves and save a separate copy. |
 | **Share** | Make a collage or cover sensitive details before sending a copy. |
 | **Personalize** | Reorder the tabs and choose a light, dark or AMOLED theme. |
