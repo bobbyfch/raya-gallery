@@ -1,6 +1,6 @@
 Raya bundled fonts — SIL Open Font License 1.1
 
-Cal Sans v2.020: original font copyright © 2026 by Designer Mark Davis DBA Wordmark, commissioned by Cal.com. Earlier project copyright 2021 The Cal Sans Project Authors is stated in the upstream OFL text. Source: https://github.com/calcom/sans/tree/5f316830c1292e726ed2d619621091bd174ea406d0
+Cal Sans v2.020: original font copyright © 2026 by Designer Mark Davis DBA Wordmark, commissioned by Cal.com. Earlier project copyright 2021 The Cal Sans Project Authors is stated in the upstream OFL text. Source: https://github.com/calcom/sans/tree/5f316830c1292e726ed2d619621091bd174ea406
 Raya's modified static Latin display/heading faces are renamed Raya Cal Display and Raya Cal Heading; built by instantiating, subsetting and converting the pinned variable source. Original copyright stays embedded in font metadata. License: OFL-CalSans.txt.
 
 Cal Sans Text UI v2.020: Copyright 2021 The Cal Sans Project Authors (https://github.com/calcom/sans). Raya's modified static Latin body faces (400/500/600/700) are renamed Raya Cal Text UI; built by instantiating and subsetting the pinned variable source. License: OFL-CalSans.txt.

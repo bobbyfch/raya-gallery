@@ -11,6 +11,10 @@ on:
       - "!v*.*.*-*"
 
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
 
 permissions:
   actions: read
@@ -22,7 +26,12 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ github.repository == 'bobbyfch/raya-gallery' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
+    if: ${{ github.repository == 'bobbyfch/raya-gallery' &&
+      (github.ref_type == 'tag' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_sha == github.sha &&
+         github.event.workflow_run.display_title == 'Ship Raya Gallery 1.0 after CI')) }}
     name: Build and publish release
     permissions:
       actions: read

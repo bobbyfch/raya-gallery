@@ -44,24 +44,37 @@ if [[ -z $existing ]]; then
   if [[ -z $ref ]]; then
     gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
   fi
-  gh release create "$tag" --verify-tag --draft --title "Raya Gallery $version" --notes-file notes.md
+  existing=$(gh api -X POST "$repo/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
+    -f name="Raya Gallery $version" -f body="$(cat notes.md)" -F draft=true -F prerelease=false)
 else
   [[ -n $ref ]]
 fi
 [[ $(gh api "$repo/git/ref/tags/$tag" --jq .object.sha) == "$GITHUB_SHA" ]]
-mkdir -p verified public
-if [[ -z $existing || $(jq -r .draft <<< "$existing") == true ]]; then
+mkdir -p public
+if [[ $(jq -r .draft <<< "$existing") == true ]]; then
+  id=$(jq -er --arg sha "$GITHUB_SHA" --arg t "$tag" --arg notes "$(cat notes.md)" \
+    'select(.target_commitish==$sha and .tag_name==$t and .body==$notes and .prerelease==false)|.id' <<< "$existing")
+  [[ $id =~ ^[0-9]+$ ]]
   for f in "$apk" SHA256SUMS.txt; do
-    if ! gh release view "$tag" --json assets > assets.json; then exit 1; fi
-    if ! jq -e --arg f "$f" 'any(.assets[];.name==$f)' assets.json >/dev/null; then
-      gh release upload "$tag" "$f"
+    if ! jq -e --arg f "$f" 'any(.assets[];.name==$f)' <<< "$existing" >/dev/null; then
+      gh api -X POST "https://uploads.github.com/$repo/releases/$id/assets?name=$f" \
+        -H 'Content-Type: application/octet-stream' --input "$f" --silent
     fi
   done
-  gh release download "$tag" --dir verified
-  [[ $(find verified -type f | wc -l) == 2 ]]
-  for f in "$apk" SHA256SUMS.txt; do cmp "$f" "verified/$f"; done
+  for attempt in {1..12}; do
+    record=$(gh api "$repo/releases/$id")
+    if jq -e '(.assets|length)==2 and all(.assets[];.digest!=null and .state=="uploaded")' <<< "$record" >/dev/null; then break; fi
+    sleep 3
+  done
+  jq -e '.draft==true and .prerelease==false and (.assets|length)==2' <<< "$record" >/dev/null
+  for f in "$apk" SHA256SUMS.txt; do
+    digest=$(sha256sum "$f" | cut -d' ' -f1)
+    jq -e --arg f "$f" --arg hash "sha256:$digest" \
+      'any(.assets[];.name==$f and .digest==$hash and .state=="uploaded")' <<< "$record" >/dev/null
+  done
   [[ $(gh api "$repo/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
-  gh release edit "$tag" --draft=false --latest
+  [[ $(gh api "$repo/git/ref/tags/$tag" --jq .object.sha) == "$GITHUB_SHA" ]]
+  gh api -X PATCH "$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
 fi
 cd public
 for f in "$apk" SHA256SUMS.txt; do
