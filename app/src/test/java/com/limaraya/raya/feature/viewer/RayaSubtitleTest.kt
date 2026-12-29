@@ -1,5 +1,8 @@
 package com.limaraya.raya.feature.viewer
 
+import androidx.media3.common.Player
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaDocumentQueue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -8,6 +11,27 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RayaSubtitleTest {
+    @Test fun pagerNeighborCannotConsumeSubtitleResult() {
+        val owner = subtitlePickerOwner("content://videos/1")
+        val neighbor = subtitlePickerOwner("content://videos/2")
+        val queue = RayaDocumentQueue<String>()
+            .begin(owner, "viewer", RayaDocumentKind.Open, null, authorized = true)
+            .complete(RayaDocumentKind.Open, "captions.srt", "viewer")
+        val (pending, rejected) = queue.consume(neighbor, queue.serial, "viewer", authorized = true)
+        assertNull(rejected)
+        val restored = subtitlePickerOwner("content://videos/1")
+        assertEquals("captions.srt", pending.consume(restored, queue.serial, "viewer", true).second?.value)
+    }
+
+    @Test fun bufferingRetainsPlayIntentButEndedAndPausedDoNot() {
+        assertTrue(videoPauseAction(true, Player.STATE_BUFFERING))
+        assertTrue(videoPauseAction(true, Player.STATE_READY))
+        assertFalse(videoPauseAction(false, Player.STATE_BUFFERING))
+        assertFalse(videoPauseAction(false, Player.STATE_READY))
+        assertFalse(videoPauseAction(true, Player.STATE_ENDED))
+        assertFalse(videoPauseAction(true, Player.STATE_IDLE))
+    }
+
     @Test fun probesActualBytesWithBoundedOverflowRead() {
         assertFalse(subtitleWithinBudget(ByteArrayInputStream(byteArrayOf()), limit = 16))
         assertTrue(subtitleWithinBudget(ByteArrayInputStream(ByteArray(16)), limit = 16))

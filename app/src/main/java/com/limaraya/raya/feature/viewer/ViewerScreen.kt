@@ -1995,6 +1995,9 @@ private fun PlayerView.applyVideoPresentation(argb: Int, captionInset: Float) {
     subtitleView?.setBottomPaddingFraction(captionInset)
 }
 
+internal fun videoPauseAction(playWhenReady: Boolean, playbackState: Int): Boolean =
+    playWhenReady && (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
+
 @Composable
 private fun VideoPage(
     vm: RayaViewModel,
@@ -2023,6 +2026,8 @@ private fun VideoPage(
     // baca lewat updated-state agar langkah seek dan saklar gesture
     // volume/kecerahan yang baru langsung berlaku.
     val currentSettings by rememberUpdatedState(settings)
+    // isPlaying stops during buffering, but the transport action remains Pause.
+    var pauseAction by remember(item.key) { mutableStateOf(false) }
     var playing by remember(item.key) { mutableStateOf(false) }
     var positionMs by remember(item.key) { mutableLongStateOf(0L) }
     var durationMs by remember(item.key) { mutableLongStateOf(item.durationMs) }
@@ -2120,6 +2125,11 @@ private fun VideoPage(
     fun setVideoSubtitle(exo: ExoPlayer, subtitle: RayaSubtitle?, targetMs: Long = exo.currentPosition) {
         val continuePlaying = exo.playWhenReady
         activeSubtitle = subtitle
+        // Overrides belong to the previous media item's track groups.
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .apply { if (subtitle != null) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false) }
+            .build()
         val source = ExoMediaItem.Builder().setUri(item.uri).apply {
             if (subtitle != null) setSubtitleConfigurations(listOf(subtitle.configuration()))
         }.build()
@@ -2128,11 +2138,13 @@ private fun VideoPage(
         exo.playWhenReady = continuePlaying
     }
     val pickerHost = LocalRayaDocumentPicker.current
-    RayaPickerResultEffect("viewer-subtitle") { returned ->
+    // Pager neighbors are composed too. They must never consume this result.
+    val subtitleOwner = remember(item.key) { subtitlePickerOwner(item.key) }
+    if (isCurrent) RayaPickerResultEffect(subtitleOwner) { returned ->
         val selected = returned.uri
         if (selected != null && isCurrent) actionScope.launch {
             val subtitle = readRayaSubtitle(context, selected)
-            if (!currentIsCurrent) return@launch
+            if (!currentIsCurrent || pickerHost?.canProcess(returned.request) != true) return@launch
             if (subtitle == null) {
                 subtitleNotice = t("That subtitle is unreadable or unsupported.", "Subtitle tidak bisa dibaca atau formatnya belum didukung.")
             } else {
@@ -2144,13 +2156,7 @@ private fun VideoPage(
                     ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                     ?.build()
                 playerError = null
-                player?.let { exo ->
-                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .build()
-                    setVideoSubtitle(exo, subtitle)
-                }
+                player?.let { setVideoSubtitle(it, subtitle) }
             }
         }
     }
@@ -2180,12 +2186,24 @@ private fun VideoPage(
                     }
                 }
             }
+            // ON_STOP can invalidate a suspended lookup before Compose cancels
+            // this effect. A paused host must not acquire a fresh decoder either.
+            if (!started || !currentIsCurrent ||
+                !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                started = false
+                return@LaunchedEffect
+            }
             resumeAttempted = true
             val exo = ExoPlayer.Builder(context)
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
             exo.addListener(object : Player.Listener {
+                override fun onEvents(sourcePlayer: Player, events: Player.Events) {
+                    if (player === exo) pauseAction = videoPauseAction(exo.playWhenReady, exo.playbackState)
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
                     if (isPlaying && currentIsCurrent) vm.pipVideo = item
@@ -2275,6 +2293,7 @@ private fun VideoPage(
         started = false
         buffering = false
         playing = false
+        pauseAction = false
         tracks = Tracks.EMPTY
         scrubbing = false
         seekFrame = null
@@ -2319,7 +2338,9 @@ private fun VideoPage(
                     // Masuk PiP juga memicu ON_PAUSE; jangan jeda di sana.
                     val inPip = activity?.isInPictureInPictureMode == true
                     if (isCurrent && !inPip) {
-                        wasPlayingBeforePause = player?.isPlaying == true
+                        wasPlayingBeforePause = player?.let {
+                            videoPauseAction(it.playWhenReady, it.playbackState)
+                        } == true
                         player?.pause()
                     }
                 }
@@ -2373,7 +2394,6 @@ private fun VideoPage(
             }
         }
     }
-    var volumeRemainder by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(indicator) {
         if (indicator != null) {
             delay(750)
@@ -2396,7 +2416,7 @@ private fun VideoPage(
             }
             return
         }
-        if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
+        if (videoPauseAction(active.playWhenReady, active.playbackState)) {
             active.pause()
         } else {
             if (active.playbackState == Player.STATE_ENDED) active.seekTo(0)
@@ -2484,6 +2504,8 @@ private fun VideoPage(
             .pointerInput(item.key) {
                 // Geser vertikal: kiri = kecerahan, kanan = volume.
                 val audio = context.getSystemService(AudioManager::class.java)
+                var volumeRemainder = 0f
+                var maxVolume: Int? = null
                 fun adjust(brightness: Boolean, dragAmount: Float) {
                     if (brightness) {
                         val window = activity?.window
@@ -2504,19 +2526,27 @@ private fun VideoPage(
                             indicator = t("Brightness ${(next * 100).toInt()}%", "Kecerahan ${(next * 100).toInt()}%")
                         }
                     } else if (audio != null) {
-                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        // Query the range once per gesture. Read the actual volume
+                        // only when crossing a step, not on every pointer event.
+                        val max = maxVolume ?: run {
+                            if (audio.isVolumeFixed) 0 else audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        }.also { maxVolume = it }
+                        if (max <= 0) return
                         // Akumulasi: dragAmount per event kecil, dulu
                         // (-drag/60).toInt() hampir selalu 0.
                         volumeRemainder += -dragAmount * max / size.height.coerceAtLeast(1).toFloat()
                         val step = volumeRemainder.toInt()
                         if (step != 0) {
                             volumeRemainder -= step
+                            val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                             val next = (current + step).coerceIn(0, max)
-                            audio.setStreamVolume(
-                                AudioManager.STREAM_MUSIC, next, 0,
-                            )
-                            indicator = "Volume ${(next * 100 / max.coerceAtLeast(1))}%"
+                            try {
+                                if (next != current) audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                indicator = "Volume ${next * 100 / max}%"
+                            } catch (_: SecurityException) {
+                                maxVolume = 0
+                                indicator = t("Volume locked", "Volume terkunci")
+                            }
                         }
                     }
                 }
@@ -2528,6 +2558,7 @@ private fun VideoPage(
                     val edgeAction = brightness || volume
                     if (!currentVideoGestureEnabled) return@awaitEachGesture
                     volumeRemainder = 0f
+                    maxVolume = null
                     var verticalOwned = false
                     val velocityTracker = VelocityTracker()
                     velocityTracker.addPosition(down.uptimeMillis, down.position)
@@ -2670,8 +2701,8 @@ private fun VideoPage(
                     modifier = Modifier.size(playSize).clip(CircleShape).background(Color(0xEEFCFCFF)),
                 ) {
                     RayaIcon(
-                        if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
-                        contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
+                        if (pauseAction) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
+                        contentDescription = if (pauseAction) t("Pause", "Jeda") else t("Play", "Putar"),
                         modifier = Modifier.size(if (shortViewport) 27.dp else 32.dp),
                         tint = Color(0xFF141519),
                     )
@@ -2908,10 +2939,12 @@ private fun VideoPage(
             confirmButton = {
                 TextButton(onClick = {
                     subtitleMenu = false
-                    pickerHost?.launch(
-                        "viewer-subtitle", RayaDocumentKind.Open,
+                    if (pickerHost?.launch(
+                        subtitleOwner, RayaDocumentKind.Open,
                         mimeTypes = arrayOf("*/*"),
-                    )
+                    ) != true) {
+                        subtitleNotice = t("Couldn't open the file picker.", "Pemilih file tidak bisa dibuka.")
+                    }
                 }) { Text(if (activeSubtitle == null) t("Add file", "Tambah file") else t("Replace file", "Ganti file")) }
             },
             dismissButton = {

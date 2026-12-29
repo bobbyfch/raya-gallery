@@ -4,14 +4,8 @@
 
 # Raya Gallery
 
-Galeri Android pribadi dari Limaraya. Foto dan video tetap di perangkat:
-tanpa akun, tanpa iklan, tanpa unggahan ke cloud. Raya menggabungkan galeri,
-editor foto bergaya film, kenangan, koleksi, dan alat privasi dalam satu
-aplikasi local-first.
-
-[![Android 11+](https://img.shields.io/badge/Android-11%2B-555555?style=flat&logo=android&logoColor=white)](https://github.com/bobbyfch/raya-gallery/releases)
-[![Lisensi Apache 2.0](https://img.shields.io/badge/Lisensi-Apache_2.0-555555)](LICENSE)
-[![Status build](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
+Galeri lokal untuk Android 11 ke atas, dibuat oleh Limaraya. Telusuri foto,
+rapikan koleksi, dan simpan hasil edit sebagai salinan. Tanpa akun atau iklan.
 
 ## Unduh
 
@@ -24,26 +18,11 @@ bisa tampil (boleh semua atau hanya pilihan di Android 14+), sedangkan
 lokasi foto dan notifikasi opsional dan bisa dilewati. Raya masih dalam
 tahap uji coba, bukan rilis final.
 
-## Sorotan
-
-- **Local-first.** Tidak ada akun dan tidak ada server Raya. Deteksi
-  sumber AI berjalan di perangkat. Jaringan hanya untuk cek pembaruan
-  dan daftar hari besar Raya Day yang bisa dimatikan; foto dan data
-  pengguna tidak dikirim.
-- **Foto adalah hero.** Material 3 Expressive penuh, token warna Raya,
-  bar bawah rata tepi full-width ala X dengan glass sungguhan (Haze)
-  yang mengalah pada foto, mengikuti bahasa pola galeri modern tanpa
-  menyalin aset platform lain. Loading memakai bunga Raya warna tema
-  aktif.
-- **Serba enam.** Tepat enam warna tema dan ikon aplikasi — Nila,
-  Lembayung, Kencana, Arunika, Tirta, dan Rimba — serta avatar lima
-  member yang dipilih terpisah. Latar avatar mengikuti warna tema aktif;
-  foto sendiri juga bisa dipakai.
-- **Pengaturan yang masuk akal.** 41 baris dalam lima bagian. Yang benar-benar
-  berbeda antar-orang jadi pilihan; sisanya default baik yang diputuskan
-  desain, bukan dilempar ke pengguna.
-
 ## Fitur
+
+Galeri dan editor bekerja offline. Pemeriksaan pembaruan dan unduhan hari
+besar memakai internet. Pasangkan HP mengirim berkas yang kamu pilih lewat
+jaringan lokal. Pemindai QR mungkin perlu mengunduh modul Google terlebih dahulu.
 
 ### Momen, album, dan pencarian
 
@@ -195,8 +174,9 @@ tahap uji coba, bukan rilis final.
   pintar dan profil, dengan pratinjau saat impor.
   Berkas foto tidak ikut dan tidak ada cloud.
 - Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal
-  terenkripsi, penerima menyetujui daftar berkas, hasil masuk album
-  Raya Masuk.
+  terenkripsi. Periksa kode, nama, dan ukuran sebelum menyetujui. Berkas
+  asli bisa memuat GPS. Maksimal 200 berkas, masing-masing hingga 2 GiB.
+  Berkas yang sudah masuk album Raya Masuk tetap ada jika transfer berikutnya gagal.
 
 ## Pengaturan, izin, dan notifikasi
 
@@ -264,6 +244,8 @@ ditandatangani dan diterbitkan lewat GitHub Actions.
   vonis perangkat nyata yang lebih luas.
 
 ## Dokumen dan lisensi
+
+[Hasil pemeriksaan dan skenario uji perangkat](docs/QA-2027.md)
 
 [Yang baru](docs/CHANGELOG.md) · [Panduan editor](docs/EDITOR.md) ·
 [Pengaturan](docs/SETTINGS-AUDIT.md) · [Kompatibilitas](docs/QA.md) ·

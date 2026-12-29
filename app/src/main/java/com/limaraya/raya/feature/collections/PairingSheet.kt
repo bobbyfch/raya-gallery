@@ -1,12 +1,22 @@
 package com.limaraya.raya.feature.collections
 
 import android.content.Intent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected as selectedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +64,8 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.MAX_PAIRING_FILES
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PairingOffer
+import com.limaraya.raya.data.PairingSession
+import com.limaraya.raya.data.MAX_PAIRING_FILE_BYTES
 import com.limaraya.raya.data.PairingPayload
 import com.limaraya.raya.data.ProfileStore
 import com.limaraya.raya.data.decodePairingPayload
@@ -95,7 +107,7 @@ internal fun PairingSheet(
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var server by remember { mutableStateOf<ServerSocket?>(null) }
+    var session by remember { mutableStateOf<PairingSession?>(null) }
     var qrText by remember { mutableStateOf<String?>(null) }
     var confirmCode by remember { mutableStateOf<String?>(null) }
     var offer by remember { mutableStateOf<PairingOffer?>(null) }
@@ -108,29 +120,42 @@ internal fun PairingSheet(
             .ifEmpty { Build.MODEL ?: "Raya" }
     }
     val photos = remember(library) { library.filter { !it.trashed } }
-    val localNetworkGranted = remember(context) {
-        Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(
+    fun canPair() = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(
             "android.permission.ACCESS_LOCAL_NETWORK") == PackageManager.PERMISSION_GRANTED
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            job?.cancel()
-            runCatching { server?.close() }
-        }
-    }
+    var localNetworkGranted by remember(context) { mutableStateOf(canPair()) }
 
     fun stop() {
         job?.cancel()
-        runCatching { server?.close() }
-        server = null
+        session?.close()
+        session = null
         job = null
         qrText = null
+        offerDecision = null
         offer = null
         progress = null
+        status = null
+    }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                localNetworkGranted = canPair()
+                if (!localNetworkGranted) {
+                    stop()
+                    mode = PairingMode.Choose
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            stop()
+        }
     }
 
     fun startReceive() {
+        if (job != null) return
         error = null; status = null
         val host = localLanAddress()
         if (host == null) {
@@ -139,10 +164,11 @@ internal fun PairingSheet(
             return
         }
         mode = PairingMode.Receive
+        val transfer = PairingSession()
+        session = transfer
         job = scope.launch {
             try {
-                val socket = withContext(Dispatchers.IO) { ServerSocket(0) }
-                server = socket
+                val socket = withContext(Dispatchers.IO) { transfer.own(ServerSocket(0)) }
                 val token = newPairingToken()
                 val payload = PairingPayload(
                     host = host, port = socket.localPort, token = token,
@@ -154,14 +180,18 @@ internal fun PairingSheet(
                     "Menunggu HP lain… QR berlaku 10 menit.")
                 val accepted = withContext(Dispatchers.IO) {
                     receivePairingTransfer(
-                        context.applicationContext, socket, token, deviceName,
+                        transfer, context.applicationContext, socket, token, deviceName,
                         confirm = { incoming ->
-                            val decision = CompletableDeferred<Boolean>()
-                            offerDecision = decision
-                            offer = incoming
-                            kotlinx.coroutines.runBlocking { decision.await() }
+                            withContext(Dispatchers.Main.immediate) {
+                                qrText = null
+                                status = null
+                                val decision = CompletableDeferred<Boolean>()
+                                offerDecision = decision
+                                offer = incoming
+                                decision.await()
+                            }
                         },
-                        onProgress = { done, total -> progress = done to total },
+                        onProgress = { done, total -> if (session === transfer) progress = done to total },
                     )
                 }
                 status = if (accepted > 0) {
@@ -174,15 +204,20 @@ internal fun PairingSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (session !== transfer) return@launch
+                status = null
                 error = t("Pairing stopped. Check both phones are on the same Wi-Fi, then try again.",
                     "Pairing berhenti. Pastikan kedua HP di Wi-Fi yang sama, lalu coba lagi.")
             } finally {
-                runCatching { server?.close() }
-                server = null
-                job = null
-                qrText = null
-                offer = null
-                progress = null
+                transfer.close()
+                if (session === transfer) {
+                    session = null
+                    job = null
+                    qrText = null
+                    offerDecision = null
+                    offer = null
+                    progress = null
+                }
             }
         }
     }
@@ -204,8 +239,7 @@ internal fun PairingSheet(
                         "QR itu bukan kode pairing Raya yang valid, atau sudah kedaluwarsa.")
                 } else {
                     scanned = payload
-                    status = t("Paired with ${payload.deviceName}. Pick photos, then send.",
-                        "Terhubung ke ${payload.deviceName}. Pilih foto, lalu kirim.")
+                    status = null
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -219,16 +253,28 @@ internal fun PairingSheet(
     fun send() {
         val payload = scanned ?: return
         val items = photos.filter { it.key in selected }
-        if (items.isEmpty()) return
+        if (job != null || items.isEmpty()) return
+        if (payload.expiresAtMs <= System.currentTimeMillis()) {
+            scanned = null
+            error = t("QR expired. Scan a new code.", "QR kedaluwarsa. Pindai kode baru.")
+            return
+        }
+        if (items.size != selected.size || items.any { it.sizeBytes !in 1..MAX_PAIRING_FILE_BYTES }) {
+            selected = emptySet()
+            error = t("Choose available files up to 2 GiB each.", "Pilih berkas yang tersedia, maksimal 2 GiB per berkas.")
+            return
+        }
         error = null
+        val transfer = PairingSession()
+        session = transfer
         job = scope.launch {
             try {
                 status = t("Waiting for the other phone to accept…",
                     "Menunggu HP lain menyetujui…")
                 val accepted = withContext(Dispatchers.IO) {
                     sendPairingTransfer(
-                        context.applicationContext, payload, deviceName, items,
-                    ) { done, total -> progress = done to total }
+                        transfer, context.applicationContext, payload, deviceName, items,
+                    ) { done, total -> if (session === transfer) progress = done to total }
                 }
                 status = if (accepted > 0) {
                     t("Sent $accepted files.", "$accepted berkas terkirim.")
@@ -241,11 +287,17 @@ internal fun PairingSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (session !== transfer) return@launch
+                status = null
                 error = t("Transfer stopped. Check both phones are on the same Wi-Fi, then scan again.",
                     "Transfer berhenti. Pastikan kedua HP di Wi-Fi yang sama, lalu pindai lagi.")
             } finally {
-                job = null
-                progress = null
+                transfer.close()
+                if (session === transfer) {
+                    session = null
+                    job = null
+                    progress = null
+                }
             }
         }
     }
@@ -258,7 +310,7 @@ internal fun PairingSheet(
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
+                .navigationBarsPadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CollectionSheetHeader(
@@ -280,7 +332,7 @@ internal fun PairingSheet(
                 }
             }
             error?.let { CollectionErrorBanner(it, null, null) }
-            when (mode) {
+            if (localNetworkGranted) when (mode) {
                 PairingMode.Choose -> {
                     CollectionHeroPanel(
                         headline = t("Send photos phone to phone",
@@ -318,6 +370,18 @@ internal fun PairingSheet(
                                 "${currentOffer.files.size} berkas · ${formatBytes(currentOffer.totalBytes)} · " +
                                     "kode ${currentOffer.confirmCode}. Terima hanya bila kodenya sama dengan HP lain."),
                         )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(currentOffer.files) { file ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(file.name, Modifier.weight(1f), maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                    Text(formatBytes(file.size), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
                                 CollectionPrimaryAction(t("Accept", "Terima")) {
@@ -391,12 +455,14 @@ internal fun PairingSheet(
                             icon = R.drawable.ic_raya_device_mobile_light,
                         ) { scanQr() }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             CollectionStatChip(scanned!!.deviceName)
                             CollectionStatChip(t("Code ${scanned!!.confirmCode}",
                                 "Kode ${scanned!!.confirmCode}"))
                             CollectionStatChip(t("${selected.size} selected", "${selected.size} dipilih"))
                         }
+                        Text(t("Original files may include GPS coordinates.", "Berkas asli bisa memuat koordinat GPS."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(84.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
@@ -407,7 +473,8 @@ internal fun PairingSheet(
                                 val isSelected = item.key in selected
                                 Box(
                                     Modifier.size(84.dp).clip(RoundedCornerShape(12.dp))
-                                        .clickable(role = Role.Button) {
+                                        .semantics { selectedState = isSelected }
+                                        .clickable(enabled = job == null, role = Role.Button) {
                                             selected = if (isSelected) selected - item.key
                                             else if (selected.size < MAX_PAIRING_FILES) selected + item.key
                                             else selected
@@ -437,7 +504,12 @@ internal fun PairingSheet(
                             detail = "${formatBytes(done)} / ${formatBytes(total)}",
                             fraction = if (total == 0L) null else done.toFloat() / total,
                             cancelText = t("Cancel", "Batal"),
-                        ) { job?.cancel() }
+                        ) { stop(); scanned = null }
+                    }
+                    if (job != null && progress == null) {
+                        OutlinedButton(onClick = { stop(); scanned = null }) {
+                            Text(t("Cancel waiting", "Batal menunggu"))
+                        }
                     }
                 }
             }

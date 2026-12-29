@@ -340,7 +340,10 @@ fun MediaGrid(
                 }
             } else {
                 val index = GroupedGridIndex(items.size, starts.toIntArray())
-                val headings = starts.associateWith { start -> group.headerLabel(items[start].sortTimeMs, zone) }
+                val headings = starts.associateWith { start ->
+                    coroutineContext.ensureActive()
+                    group.headerLabel(items[start].sortTimeMs, zone)
+                }
                 object : AbstractList<GridEntry>(), IndexedGridRows {
                     override fun rowForFlat(flat: Int): Int = index.rowOfFlatIndex(flat)
                     override val size: Int get() = index.size
@@ -670,6 +673,10 @@ fun MediaGrid(
     var edgeDragDirection by remember { mutableIntStateOf(0) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
+    val anchorKeyAt: (Int) -> String? = { index ->
+        items.getOrNull(index)?.key?.takeUnless { it in collectionAdded }
+    }
+    val liveAnchorKeyAt by rememberUpdatedState(anchorKeyAt)
     LaunchedEffect(gridState, readyGeneration, edgeDragDirection) {
         if (readyGeneration == null || edgeDragDirection == 0) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
@@ -679,6 +686,8 @@ fun MediaGrid(
             previousFrame = frame
             val drag = edgeDrag.latest ?: break
             if (hold.contact !== drag.contact || hold.anchor != drag.anchor) break
+            // Auto-scroll may continue with a stationary finger and no pointer events.
+            if (!hold.validateAnchor(liveAnchorKeyAt(drag.anchor))) break
             if (!readyGeneration.matchesPresentation(currentReadyGeneration) ||
                 drag.epoch !== currentGestureEpoch) {
                 // Presentation refreshed mid-sweep: wait for the detector's
@@ -702,6 +711,7 @@ fun MediaGrid(
                 liveDrag.epoch !== currentGestureEpoch ||
                 hold.anchor != drag.anchor || liveDrag.anchor != drag.anchor ||
                 hold.contact !== drag.contact || liveDrag.contact !== drag.contact) continue
+            if (!hold.validateAnchor(liveAnchorKeyAt(liveDrag.anchor))) break
             val target = currentHitCell(liveDrag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
                 hold.lastTarget = target
@@ -728,6 +738,7 @@ fun MediaGrid(
         flatIndexAt = { point ->
             if (!activeRoute) null else hitCell(point)?.takeIf { it.item.key !in collectionAdded }?.flatIndex
         },
+        anchorKeyAt = anchorKeyAt,
         onMarkHold = {
             if (settings.haptics) haptics.performHapticFeedback(
                 hapticType(settings.hapticIntensity, longPress = true),
@@ -990,19 +1001,20 @@ private fun GridCell(
             .then(if (fixedTile) Modifier.fillMaxSize() else Modifier.aspectRatio(1f))
             .semantics {
                 role = Role.Button
-                if (interactionEnabled) onLongClick(label = t("Mark photo", "Tandai foto")) {
+                if (interactionEnabled) onLongClick(
+                    label = if (item.isVideo) t("Mark video", "Tandai video") else t("Mark photo", "Tandai foto"),
+                ) {
                     if (settings.haptics) {
                         haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = true))
                     }
                     onStartSelection(item, flatIndex, selectionMode)
                     true
                 }
-                this.selected = isSelected
+                if (selectionMode || isSelected) this.selected = isSelected
                 contentDescription = item.name +
                     (if (stackCount > 1) {
                         t(", cover of $stackCount photos, selection affects cover only", ", sampul $stackCount foto, seleksi hanya sampul")
                     } else "") + when {
-                        isSelected -> t(", selected", ", terpilih")
                         alreadyInCollection -> t(", already added", ", sudah ditambahkan")
                         fromLinkedAlbum -> t(", included through an album", ", masuk lewat album")
                         else -> ""
@@ -1130,6 +1142,7 @@ internal fun rememberGridGestureModifier(
     gestureEpoch: Any? = null,
     onDragEdge: ((GridEdgeDrag?) -> Unit)? = null,
     onMarkHold: (() -> Unit)? = null,
+    anchorKeyAt: ((Int) -> String?)? = null,
     enabled: Boolean = true,
 ): Modifier {
     val currentColumns by rememberUpdatedState(columns)
@@ -1137,6 +1150,7 @@ internal fun rememberGridGestureModifier(
     val currentOnPinchStep by rememberUpdatedState(onPinchStep)
     val currentOnDragSelect by rememberUpdatedState(onDragSelect)
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
+    val currentAnchorKeyAt by rememberUpdatedState(anchorKeyAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
     val currentOnMarkHold by rememberUpdatedState(onMarkHold)
     val currentGestureEpoch by rememberUpdatedState(gestureEpoch)
@@ -1144,8 +1158,8 @@ internal fun rememberGridGestureModifier(
     // detector. A library/scope refresh mid-contact would otherwise restart
     // pointerInput, end the hold in finally, and silently kill an in-flight
     // marking sweep (the new detector ignores the already-pressed finger).
-    // Stale ranges stay impossible: hit-testing and drag-select callbacks
-    // revalidate the current presentation on every event.
+    // The anchor key captured at DOWN protects against an index being
+    // reused by another photo while the detector remains alive.
     return Modifier.pointerInput(hold, enabled) {
         if (!enabled) return@pointerInput
         try {
@@ -1169,6 +1183,7 @@ internal fun rememberGridGestureModifier(
                     val anchor = pendingAnchor ?: return
                     pendingAnchor = null
                     val active = hold ?: return
+                    if (!active.validateAnchor(currentAnchorKeyAt?.invoke(anchor))) return
                     if (active.note(anchor, true) != GridHoldResult.Armed) return
                     active.lastTarget = anchor
                     currentOnDragSelect?.invoke(anchor, anchor, true, true)
@@ -1226,7 +1241,7 @@ internal fun rememberGridGestureModifier(
                         continue
                     }
                     if (pressed.isEmpty()) {
-                        if (hold?.anchor != null || dragging || pinchUntilAllUp) event.changes.forEach { it.consume() }
+                        if (hold?.anchor != null || hold?.invalidated == true || dragging || pinchUntilAllUp) event.changes.forEach { it.consume() }
                         pendingAnchor = null
                         currentOnDragEdge?.invoke(null)
                         downId = null
@@ -1252,13 +1267,17 @@ internal fun rememberGridGestureModifier(
                         movement = Offset.Zero
                         dragging = false
                         scrollWon = false
-                        hold?.begin()
                         pendingAnchor = if (hold != null && !change.isConsumed) currentFlatIndexAt?.invoke(change.position) else null
+                        hold?.begin(pendingAnchor?.let { currentAnchorKeyAt?.invoke(it) })
                         waitMillis = viewConfiguration.longPressTimeoutMillis
                         holdDeadline = change.uptimeMillis + waitMillis
                         continue
                     }
                     val activeHold = hold ?: continue
+                    if (activeHold.invalidated) {
+                        change.consume()
+                        continue
+                    }
                     // Use physical pointer deltas, not positions shifted by chrome relayout.
                     movement += change.position - change.previousPosition
                     if (scrollWon) continue
@@ -1287,6 +1306,10 @@ internal fun rememberGridGestureModifier(
                     }
                     val from = activeHold.anchor ?: continue
                     change.consume()
+                    if (!activeHold.validateAnchor(currentAnchorKeyAt?.invoke(from))) {
+                        currentOnDragEdge?.invoke(null)
+                        continue
+                    }
                     if (!dragging && movement == Offset.Zero) continue
                     val forceAdd = activeHold.forceAdd
                     val target = currentFlatIndexAt?.invoke(change.position) ?: activeHold.lastTarget ?: from
@@ -1434,8 +1457,10 @@ private fun FastScrollHandle(
                         contentDescription = t("Fast scroll", "Gulir cepat")
                         progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                         setProgress { progress ->
-                            currentOnScrub(scrubTargetIndex(progress, entries.size))
-                            true
+                            if (!progress.isFinite() || entries.isEmpty()) false else {
+                                currentOnScrub(scrubTargetIndex(progress, entries.size))
+                                true
+                            }
                         }
                     }
                     .pointerInput(entries, trackPx) {

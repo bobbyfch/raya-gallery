@@ -145,7 +145,7 @@ class AiProvenanceTest {
             assertEquals(name, provider, result.provider)
             assertEquals(name, model, result.model)
             assertEquals(AiMediaAction.Possible, result.action)
-            assertEquals("Low confidence", mediaProvenanceConfidenceLabel(result))
+            assertEquals("Hint in file header", mediaProvenanceEvidence(result))
         }
         val filename = requireNotNull(detectAiSourceFromFileName("seedream_20261224.png"))
         assertEquals(AiProvenance(AiMediaAction.Possible, "ByteDance", null, "Filename"),
@@ -168,7 +168,7 @@ class AiProvenanceTest {
             val info = requireNotNull(describeAiProvenance(listOf(xmp.encodeToByteArray()), null))
             assertEquals(name, provider, info.provider)
             assertEquals(name, model, info.model)
-            assertEquals("High confidence", mediaProvenanceConfidenceLabel(info))
+            assertEquals("Declared in IPTC metadata", mediaProvenanceEvidence(info))
         }
     }
 
@@ -177,11 +177,11 @@ class AiProvenanceTest {
         val first = requireNotNull(describeAiProvenance(listOf(label.encodeToByteArray()), null))
         assertEquals(AiMediaAction.Labeled, first.action)
         assertNull(first.provider)
-        assertEquals("Medium confidence", mediaProvenanceConfidenceLabel(first))
+        assertEquals("AIGC metadata", mediaProvenanceEvidence(first))
         val possible = requireNotNull(describeAiProvenance(listOf(label.replace("1","2").encodeToByteArray()), null))
         assertEquals(AiMediaAction.Possible, possible.action)
-        assertEquals("Low confidence", mediaProvenanceConfidenceLabel(possible))
-        assertNull(mediaProvenanceConfidenceLabel(AiProvenance(AiMediaAction.Credentials, evidence = "C2PA")))
+        assertEquals("AIGC metadata", mediaProvenanceEvidence(possible))
+        assertEquals("Signature not verified", mediaProvenanceEvidence(AiProvenance(AiMediaAction.Credentials, evidence = "C2PA")))
     }
 
     @Test fun museC2paAgentCanNameGridOnlyWithDeclaredAiAction() {

@@ -72,8 +72,10 @@ internal class EditorPhotoException(
 ) : Exception(cause)
 
 /** The same source handling is shared by preview and full-quality export. */
-internal fun decodeEditorPhoto(context: Context, uri: Uri, maxSide: Int): Bitmap {
-    require(maxSide > 0)
+internal fun decodeEditorPhoto(
+    context: Context, uri: Uri, maxSide: Int, fallbackBudgetEdge: Int = maxSide,
+): Bitmap {
+    require(maxSide > 0 && fallbackBudgetEdge >= maxSide)
     val resolver = context.contentResolver
     val modernFailure = try {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
@@ -92,7 +94,9 @@ internal fun decodeEditorPhoto(context: Context, uri: Uri, maxSide: Int): Bitmap
     val raw = try {
         decodeEditorFallback(
             limit = maxSide,
-            maxDecodePixels = maxSide.toLong() * maxSide,
+            // Power-of-two sampling can require a larger intermediate to avoid undershooting
+            // the requested edge. Never exceed the original working memory budget.
+            maxDecodePixels = fallbackBudgetEdge.toLong() * fallbackBudgetEdge,
             readBounds = {
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 openPhoto(resolver, uri).use { BitmapFactory.decodeStream(it, null, options) }

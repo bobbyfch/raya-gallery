@@ -8,6 +8,9 @@ import java.io.DataOutputStream
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.InetSocketAddress
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,16 +43,17 @@ private fun frame(type: Byte, body: ByteArray = ByteArray(0)): ByteArray =
  * pengguna atas daftar berkas, terima ke album "Raya Masuk".
  * Mengembalikan jumlah berkas diterima.
  */
-internal fun receivePairingTransfer(
+internal suspend fun receivePairingTransfer(
+    session: PairingSession,
     context: Context,
     server: ServerSocket,
     token: ByteArray,
     deviceName: String,
-    confirm: (PairingOffer) -> Boolean,
+    confirm: suspend (PairingOffer) -> Boolean,
     onProgress: (receivedBytes: Long, totalBytes: Long) -> Unit,
 ): Int {
     server.soTimeout = 10 * 60_000
-    server.accept().use { socket ->
+    session.own(server.accept()).use { socket ->
         socket.soTimeout = 120_000
         val channel = PairingChannel(
             DataInputStream(socket.getInputStream()),
@@ -63,16 +67,16 @@ internal fun receivePairingTransfer(
         val files = (0 until filesJson.length()).map { i ->
             val o = filesJson.getJSONObject(i)
             val size = o.getLong("size")
-            require(size in 0..MAX_PAIRING_FILE_BYTES)
+            require(size in 1..MAX_PAIRING_FILE_BYTES)
             PairingFileMeta(
-                name = o.getString("name").replace(Regex("""[/\\]"""), "_").take(200)
+                name = pairingLabel(o.getString("name"), 200)
                     .ifBlank { "raya-file" },
                 size = size,
-                mime = o.optString("mime").take(100).ifBlank { "application/octet-stream" },
+                mime = pairingMediaType(o.getString("mime")),
             )
         }
         val offer = PairingOffer(
-            json.optString("name").take(60).ifBlank { deviceName },
+            pairingLabel(json.optString("name"), 60).ifBlank { deviceName },
             files, pairingConfirmCode(token))
         if (!confirm(offer)) {
             channel.send(frame(FRAME_REJECT))
@@ -80,22 +84,24 @@ internal fun receivePairingTransfer(
         }
         channel.send(frame(FRAME_ACCEPT))
         var receivedTotal = 0L
+        val total = offer.totalBytes
         var accepted = 0
-        for ((index, meta) in files.withIndex()) {
-            val tmp = File(context.cacheDir, "pairing-$index.tmp")
+        for (meta in files) {
+            currentCoroutineContext().ensureActive()
+            val tmp = File.createTempFile("pairing-", ".tmp", context.cacheDir)
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
                 var received = 0L
                 tmp.outputStream().use { out ->
                     while (received < meta.size) {
                         val chunk = channel.receive()
-                        require(chunk.isNotEmpty() && chunk[0] == FRAME_CHUNK)
-                        val body = chunk.copyOfRange(1, chunk.size)
-                        require(received + body.size <= meta.size)
-                        out.write(body)
-                        digest.update(body)
-                        received += body.size
-                        onProgress(receivedTotal + received, offer.totalBytes)
+                        val count = chunk.size - 1
+                        require(count in 1..CHUNK_BYTES && chunk[0] == FRAME_CHUNK)
+                        require(count <= meta.size - received)
+                        out.write(chunk, 1, count)
+                        digest.update(chunk, 1, count)
+                        received += count
+                        onProgress(receivedTotal + received, total)
                     }
                 }
                 val end = channel.receive()
@@ -118,7 +124,9 @@ internal fun receivePairingTransfer(
     }
 }
 
-private fun insertReceivedMedia(context: Context, file: File, meta: PairingFileMeta) {
+private suspend fun insertReceivedMedia(context: Context, file: File, meta: PairingFileMeta) {
+    val job = currentCoroutineContext()
+    job.ensureActive()
     val isVideo = meta.mime.startsWith("video/")
     val collection = if (isVideo) {
         MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -136,11 +144,23 @@ private fun insertReceivedMedia(context: Context, file: File, meta: PairingFileM
         ?: error("MediaStore insert failed")
     try {
         context.contentResolver.openOutputStream(uri)?.use { out ->
-            file.inputStream().use { it.copyTo(out) }
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var copied = 0L
+                while (true) {
+                    job.ensureActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    copied += n
+                }
+                check(copied == meta.size)
+            }
         } ?: error("MediaStore write failed")
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        context.contentResolver.update(uri, values, null, null)
+        job.ensureActive()
+        check(context.contentResolver.update(uri, values, null, null) == 1)
     } catch (e: Exception) {
         runCatching { context.contentResolver.delete(uri, null, null) }
         throw e
@@ -151,7 +171,8 @@ private fun insertReceivedMedia(context: Context, file: File, meta: PairingFileM
  * Pengirim: sambung ke penerima dari QR, buktikan token, kirim berkas
  * terpilih sesudah penerima menyetujui. Mengembalikan jumlah diterima.
  */
-internal fun sendPairingTransfer(
+internal suspend fun sendPairingTransfer(
+    session: PairingSession,
     context: Context,
     payload: PairingPayload,
     deviceName: String,
@@ -159,7 +180,10 @@ internal fun sendPairingTransfer(
     onProgress: (sentBytes: Long, totalBytes: Long) -> Unit,
 ): Int {
     require(items.isNotEmpty() && items.size <= MAX_PAIRING_FILES)
-    Socket(payload.host, payload.port).use { socket ->
+    require(items.all { it.sizeBytes in 1..MAX_PAIRING_FILE_BYTES })
+    require(isPairingAddress(payload.host) && payload.expiresAtMs > System.currentTimeMillis())
+    session.own(Socket()).use { socket ->
+        socket.connect(InetSocketAddress(payload.host, payload.port), 15_000)
         socket.soTimeout = 120_000
         val channel = PairingChannel(
             DataInputStream(socket.getInputStream()),
@@ -172,7 +196,7 @@ internal fun sendPairingTransfer(
                     put(JSONObject().apply {
                         put("name", item.name)
                         put("size", item.sizeBytes)
-                        put("mime", item.mimeType)
+                        put("mime", pairingMediaType(item.mimeType))
                     })
                 }
             })
@@ -191,11 +215,15 @@ internal fun sendPairingTransfer(
             input.use { stream ->
                 val buffer = ByteArray(CHUNK_BYTES)
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val read = stream.read(buffer)
                     if (read < 0) break
-                    val body = buffer.copyOf(read)
-                    digest.update(body)
-                    channel.send(frame(FRAME_CHUNK, body))
+                    require(read.toLong() <= item.sizeBytes - sent)
+                    digest.update(buffer, 0, read)
+                    val chunk = ByteArray(1 + read)
+                    chunk[0] = FRAME_CHUNK
+                    buffer.copyInto(chunk, destinationOffset = 1, endIndex = read)
+                    channel.send(chunk)
                     sent += read
                     onProgress(sentTotal + sent, total)
                 }
@@ -208,6 +236,7 @@ internal fun sendPairingTransfer(
         channel.send(frame(FRAME_DONE))
         val ack = channel.receive()
         require(ack.isNotEmpty() && ack[0] == FRAME_ACK)
-        return JSONObject(String(ack, 1, ack.size - 1, Charsets.UTF_8)).optInt("accepted")
+        return JSONObject(String(ack, 1, ack.size - 1, Charsets.UTF_8)).getInt("accepted")
+            .also { require(it == items.size) }
     }
 }

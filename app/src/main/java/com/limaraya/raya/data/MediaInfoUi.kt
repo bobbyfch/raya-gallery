@@ -32,14 +32,18 @@ internal fun mediaProvenanceTitle(info: AiProvenance): String {
     }
 }
 
-/** Confidence describes the readable AI marker, not cryptographic authenticity. */
-internal fun mediaProvenanceConfidenceLabel(info: AiProvenance): String? = when (info.action) {
+/** Show what was actually read. Embedded claims are not authenticated here. */
+internal fun mediaProvenanceEvidence(info: AiProvenance): String = when (info.action) {
+    AiMediaAction.Credentials -> t("Signature not verified", "Tanda tangan belum diverifikasi")
     AiMediaAction.Generated, AiMediaAction.Edited ->
-        if (info.provider == null && info.softwareHint != null) t("Medium confidence", "Keyakinan sedang")
-        else t("High confidence", "Keyakinan tinggi")
-    AiMediaAction.Labeled -> t("Medium confidence", "Keyakinan sedang")
-    AiMediaAction.Possible -> t("Low confidence", "Keyakinan rendah")
-    AiMediaAction.Credentials -> null // camera credentials alone do not identify AI
+        if (info.evidence == "Content Credentials") t("Embedded claim · unverified", "Klaim tersemat · belum diverifikasi")
+        else t("Declared in IPTC metadata", "Tercantum di metadata IPTC")
+    AiMediaAction.Labeled -> info.evidence
+    AiMediaAction.Possible -> when (info.evidence) {
+        "Filename" -> t("Based on the filename", "Berdasarkan nama berkas")
+        "Header" -> t("Hint in file header", "Petunjuk di header berkas")
+        else -> info.evidence
+    }
 }
 
 internal fun mediaInfoSummary(

@@ -10,7 +10,7 @@
 | Keamanan | Android Keystore, AES-GCM, BiometricPrompt, scoped storage, URI grants |
 | Android | min API 30 · target 37 · compile 37.2 |
 | Build | AGP 9.5.3 · Gradle 9.9.4 · JDK 21 / JVM target 17 · JUnit 4 · lint · R8 |
-| Rilis | GitHub Actions, signed rolling Nightly, numbered RC dan Stable, checksum, verifikasi signer/versionCode, target ringan 8 MiB, batas 12 MB |
+| Rilis | GitHub Actions, signed rolling Nightly, numbered RC dan Stable, checksum, verifikasi signer/versionCode, sasaran produk sekitar 12 MB, peringatan CI 22 MB, batas CI 25 MB |
 
 Sumber versi: [version catalog](../gradle/libs.versions.toml) dan [build configuration](../app/build.gradle.kts).
 

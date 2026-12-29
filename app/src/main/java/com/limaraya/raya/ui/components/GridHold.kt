@@ -19,12 +19,28 @@ internal class GridHold {
     var lastTarget: Int? = null
     private var eligible = false
 
-    fun begin() {
+    private var downKey: String? = null
+    var invalidated = false
+        private set
+
+    fun begin(itemKey: String? = null) {
+        downKey = itemKey
+        invalidated = false
         contact = Any()
         eligible = true
         anchor = null
         forceAdd = false
         lastTarget = null
+    }
+
+    /** Keep refreshes that retain the same media at the anchor. A replacement
+     * must neither start a range nor receive a click on the following UP. */
+    fun validateAnchor(currentKey: String?): Boolean {
+        if (!eligible || contact == null) return false
+        if (downKey == null || downKey == currentKey) return true
+        invalidated = true
+        reject()
+        return false
     }
 
     fun note(flatIndex: Int, add: Boolean): GridHoldResult {
@@ -44,6 +60,8 @@ internal class GridHold {
 
     fun end() {
         reject()
+        downKey = null
+        invalidated = false
         contact = null
     }
 }

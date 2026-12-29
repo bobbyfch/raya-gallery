@@ -12,6 +12,10 @@ import java.io.InputStream
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+// A deterministic, in-memory picker identity without retaining the media URI.
+internal fun subtitlePickerOwner(mediaKey: String): String =
+    "viewer-subtitle:" + java.util.UUID.nameUUIDFromBytes(mediaKey.toByteArray())
+
 private const val MAX_SUBTITLE_BYTES = 4L * 1024 * 1024
 private const val SUBRIP = "application/x-subrip"
 private const val WEBVTT = "text/vtt"
@@ -97,9 +101,10 @@ internal suspend fun readRayaSubtitle(context: Context, uri: Uri): RayaSubtitle?
         RayaSubtitle(uri, label, mimeType)
     } catch (_: IOException) {
         null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: IllegalArgumentException) {
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: RuntimeException) {
+        // Document providers can also throw on unsupported projections or stale cursors.
         null
     }
 }

@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -37,8 +38,7 @@ import kotlin.random.Random
  *   dengan library yang ada, jadi kategori itu selalu ter-strip di mode
  *   Aman walau toggle-nya mati. GPS/EXIF perangkat hanya bisa ditulis
  *   kembali ke JPEG; keluaran PNG/WebP selalu bersih.
- * - Mode Aman membatasi sisi terpanjang 4096px agar tidak OOM (sama
- *   seperti [makeSafeCopy]); Aman+ mengikuti `amanPlusMaxSide`.
+ * - Mode Aman membatasi sisi terpanjang 4096px sesuai memori; Aman+ mengikuti `amanPlusMaxSide`.
  * - Watermark visual di piksel tidak hilang dengan cara ini.
  */
 suspend fun makeShareCopy(
@@ -87,14 +87,9 @@ suspend fun makeShareCopy(
             BitmapFactory.decodeStream(it, null, bounds)
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        var sample = 1
-        // Decode tidak pernah melebihi maxSide (skema lama: hampir
-        // 2x maxSide, foto 8000x8000 untuk target 4096 = OOM).
-        while (sample < 128 &&
-            maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide
-        ) {
-            sample *= 2
-        }
+        val sample = privatePhotoSample(
+            bounds.outWidth, bounds.outHeight, maxSide, Runtime.getRuntime().maxMemory(),
+        ) ?: return@runCatching null
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         var bitmap = resolver.openInputStream(item.uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
@@ -130,30 +125,27 @@ suspend fun makeShareCopy(
         // --- Tulis salinan ke cache/share dengan nama sesuai toggle.
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val name = shareFileName(item, format.extension, settings.stripFileName)
-        val file = File(dir, name)
-        val written = try {
-            FileOutputStream(file).use { out ->
-                bitmap.compress(format.compressFormat, quality, out)
+        withShareFile(File(dir, name)) { file ->
+            val written = try {
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(format.compressFormat, quality, out)
+                }
+            } finally {
+                bitmap.recycle()
             }
-        } finally {
-            bitmap.recycle()
-        }
-        if (!written || file.length() == 0L) {
-            file.delete()
-            return@runCatching null
-        }
+            check(written && file.length() > 0L)
+            ensureActive()
 
-        // --- Mode Aman granular: tulis kembali kategori yang toggle
-        // strip-nya mati (JPEG saja). Aman+ tidak pernah menulis kembali.
-        // Semua toggle mati = salinan bersih penuh (keputusan fail-safe
-        // privasi), jadi penulisan kembali hanya bila ada toggle menyala.
-        val anyStripOn = settings.stripGps || settings.stripDeviceExif ||
-            settings.stripXmpIptc || settings.stripAiLabel
-        if (anyStripOn && format == OutFormat.Jpeg) {
-            val keepGps = !settings.stripGps && latLong != null
-            val keepDevice = !settings.stripDeviceExif && deviceTags.isNotEmpty()
-            if (keepGps || keepDevice) {
-                runCatching {
+            // --- Mode Aman granular: tulis kembali kategori yang toggle
+            // strip-nya mati (JPEG saja). Aman+ tidak pernah menulis kembali.
+            // Semua toggle mati = salinan bersih penuh (keputusan fail-safe
+            // privasi), jadi penulisan kembali hanya bila ada toggle menyala.
+            val anyStripOn = settings.stripGps || settings.stripDeviceExif ||
+                settings.stripXmpIptc || settings.stripAiLabel
+            if (anyStripOn && format == OutFormat.Jpeg) {
+                val keepGps = !settings.stripGps && latLong != null
+                val keepDevice = !settings.stripDeviceExif && deviceTags.isNotEmpty()
+                if (keepGps || keepDevice) {
                     val out = ExifInterface(file.absolutePath)
                     if (keepDevice) {
                         deviceTags.forEach { (tag, value) -> out.setAttribute(tag, value) }
@@ -167,14 +159,16 @@ suspend fun makeShareCopy(
                     out.saveAttributes()
                 }
             }
-        }
 
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-        )
-        SafeCopy(uri = uri, fileName = name, remainingTraces = scanUriTraces(context, uri))
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val traces = scanUriTraces(context, uri)
+            ensureActive()
+            SafeCopy(uri = uri, fileName = name, remainingTraces = traces)
+        }
     }.getOrElse { e ->
         if (e is CancellationException) throw e
         null
@@ -204,6 +198,7 @@ private fun shareFileName(item: MediaItem, extension: String, stripFileName: Boo
     }
     val base = item.name.substringBeforeLast('.', item.name)
         .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        .take(200)
         .trim('.', '_')
         .ifBlank { "raya" }
     return "${base}_$unique.$extension"
@@ -240,7 +235,5 @@ private fun applyShareOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
         }
         else -> return bitmap
     }
-    return runCatching {
-        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }.getOrDefault(bitmap)
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }

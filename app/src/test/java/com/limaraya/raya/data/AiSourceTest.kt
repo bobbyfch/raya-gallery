@@ -137,7 +137,7 @@ class AiSourceTest {
     }
 
     @Test
-    fun `Meta AI dikenali dari frasa domain dan C2PA`() {
+    fun `Meta AI needs a tool marker beyond a C2PA signer`() {
         val frasa = detectAiSourceFromText(
             "<dc:description>Imagine with Meta AI</dc:description>"
         )
@@ -152,8 +152,8 @@ class AiSourceTest {
         val c2pa = detectAiSourceFromText(
             """{"claim_generator_info":[{"name":"Meta","version":"2.0"}],"c2pa.assertions":[]}"""
         )
-        assertEquals(AiSource.MetaAI, c2pa?.source)
-        assertEquals("Meta (C2PA)", c2pa?.evidence)
+        assertEquals(AiSource.Generic, c2pa?.source)
+        assertNull(thumbnailAiDetection(c2pa, "IMG.jpg"))
     }
 
     // --- Generik ---
@@ -182,7 +182,7 @@ class AiSourceTest {
         val algorithmic = detectAiSourceFromText(
             "http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia"
         )
-        assertEquals(AiSource.Generic, algorithmic?.source)
+        assertNull(algorithmic)
     }
 
     @Test

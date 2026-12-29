@@ -1,7 +1,7 @@
 # Raya — Merayakan hidup
 
-Raya adalah galeri lokal. **Lihat, kenang, berkarya, rayakan.** Empat tab
-(Momen, Album, Kamu, Alat) urutannya tetap. Tidak ada akun, iklan, unggah
+Raya adalah galeri lokal. **Lihat, kenang, berkarya, rayakan.** Lima tab
+(Momen, Cari, Album, Kamu, Alat). Koleksi berada di Kamu. Tidak ada akun, iklan, unggah
 media, atau model AI besar.
 
 Dokumen ini arah, bukan janji rilis. Fungsi yang sudah tersedia dicatat di

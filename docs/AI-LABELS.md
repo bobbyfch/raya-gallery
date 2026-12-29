@@ -1,8 +1,14 @@
 # AI label database
 
-Version: 2026-12-24. Code: `data/AiSource.kt` (`AI_LABEL_DB_VERSION`).
+Version: 2026-12-29. Code: `data/AiSource.kt` (`AI_LABEL_DB_VERSION`).
 
 ## What detail labels mean
+
+The detail sheet reports the kind of evidence instead of a confidence score.
+A bare Meta signer does not identify a generative tool. IPTC [pure algorithmic
+media](https://cv.iptc.org/newscodes/digitalsourcetype/) uses no sampled training
+data. This value alone must not trigger a badge. Changing the rules invalidates
+cached badge observations and AI collections through AI_LABEL_DB_VERSION.
 
 | Display | Evidence |
 | --- | --- |

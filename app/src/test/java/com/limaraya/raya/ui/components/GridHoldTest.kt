@@ -5,6 +5,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GridHoldTest {
+    @Test fun insertionDuringTimeoutCannotMarkReplacementAtSameIndex() {
+        val hold = GridHold()
+        hold.begin("photo-5")
+        assertFalse(hold.validateAnchor("new-photo"))
+        assertTrue(hold.invalidated)
+        assertEquals(GridHoldResult.Blocked, hold.note(5, true))
+        hold.end()
+        hold.begin("new-photo")
+        assertFalse(hold.invalidated)
+        assertTrue(hold.validateAnchor("new-photo"))
+        assertEquals(GridHoldResult.Armed, hold.note(5, true))
+    }
+
+    @Test fun unchangedAnchorSurvivesRefreshButRemovalStopsSweepAndEdgeScroll() {
+        val hold = GridHold()
+        hold.begin("photo-5")
+        assertEquals(GridHoldResult.Armed, hold.note(5, true))
+        hold.lastTarget = 11
+        assertTrue(hold.validateAnchor("photo-5"))
+        assertEquals(11, hold.lastTarget)
+        assertFalse(hold.validateAnchor(null))
+        assertNull(hold.anchor)
+        assertNull(hold.lastTarget)
+        assertFalse(hold.validateAnchor("photo-5"))
+    }
+
     @Test fun actualLongHeldCellArmsFirstSweepWithoutDependingOnDownHit() {
         val hold = GridHold()
         hold.begin()

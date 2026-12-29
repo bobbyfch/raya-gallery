@@ -1003,15 +1003,9 @@ object VaultStore {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        // Hasil decode tidak pernah melebihi maxSide (skema lama bisa
-        // mendekode hampir 2× maxSide: foto 4095² untuk target 2048
-        // = 64 MB sekali decode).
-        while (sample < 128 &&
-            maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide
-        ) {
-            sample *= 2
-        }
+        val sample = privatePhotoSample(
+            bounds.outWidth, bounds.outHeight, maxSide, Runtime.getRuntime().maxMemory(),
+        ) ?: return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeFile(file.absolutePath, opts)
     }

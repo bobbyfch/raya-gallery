@@ -2,6 +2,12 @@
 
 ## Belum dirilis
 
+- Pilihan tahan-geser berhenti jika foto awal berubah saat galeri diperbarui. TalkBack menyebut status pilihan dan durasi video.
+- Subtitle mengikuti video yang membuka pemilih. Tombol jeda tetap tersedia saat video menunggu data.
+- Editor menghindari penyimpanan ganda dan membatalkan salinan jika penulisan metadata gagal. Berbagi Aman membersihkan salinan yang gagal dan menjaga berkas bernama sama.
+- Pasangkan HP menampilkan daftar berkas dan ukuran sebelum diterima. Pembatalan menutup koneksi. Hasil baru dihitung setelah Android menerbitkan berkas.
+- Detail foto menunjukkan dasar label AI. Tanda tangan Content Credentials belum diverifikasi. Gambar algoritmik biasa tidak lagi otomatis diberi label AI.
+
 - 🛡️ Sisir total lanjutan: guard sampah/hapus eksternal, guard draft info, ikon viewer satu token, scrollbar sheet satu anatomi.
 - 🔍 Audit menyeluruh semua halaman dan flyout: toggle tema drawer nempel kiri bawah, ikon satu token, label bar 12sp, copy privasi akurat, wallpaper/cetak menghormati orientasi EXIF.
 - ✨ Liquid glass bar bawah memakai nilai standar Haze Regular dengan tint rendah, tanpa border putih.

@@ -1,9 +1,32 @@
 package com.limaraya.raya.feature.editor
 
+import com.limaraya.raya.data.NormalizedCrop
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EditorExportOptionsTest {
+    @Test fun smallCopiesDecodeOnlyTheRequestedEdgeUnlessTheFrameTrimsPixels() {
+        val full = EditorState(rotationQuarters = 1)
+        val story = full.copy(aspect = EditorCropAspect.Story)
+        val zoom = full.copy(crop = NormalizedCrop(.25f, .25f, .75f, .75f))
+        assertEquals(1280, editorExportDecodeEdge(full, 1280, 3600))
+        assertEquals(3600, editorExportDecodeEdge(full, 0, 3600))
+        assertEquals(1800, editorExportDecodeEdge(full, 2048, 1800))
+        assertEquals(3600, editorExportDecodeEdge(story, 1280, 3600))
+        assertEquals(1280, editorExportDecodeEdge(story.copy(fitWholePhoto = true), 1280, 3600))
+        assertEquals(3600, editorExportDecodeEdge(zoom, 1280, 3600))
+    }
+
+    @Test fun smallCopyFallbackKeepsEnoughPixelsForTheLastResize() {
+        val sample = decodeEditorFallback(
+            limit = 1280,
+            maxDecodePixels = 3600L * 3600,
+            readBounds = { EditorPhotoSize(3200, 3000) },
+            readPixels = { it },
+        )
+        assertEquals(2, sample)
+    }
+
     @Test fun fullOrSmallSourceNeverUpscales() {
         assertEquals(2400 to 4000, editorExportDimensions(2400, 4000, 0))
         assertEquals(800 to 600, editorExportDimensions(800, 600, 1280))

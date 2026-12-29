@@ -1175,7 +1175,8 @@ internal fun EditorScreen(
     }
     if (chrome.showExport && showExport && bitmap != null) EditorExportSheet(
         onDismiss = { showExport = false },
-        onExport = { options ->
+        onExport = export@{ options ->
+            if (saving || closing || !showExport) return@export
             showExport = false
             saving = true
             status = null
@@ -3169,7 +3170,8 @@ private fun renderEditedBitmap(
 ): RenderedEdit {
     checkCancelled()
     val heapLimit = editorExportLimit(Runtime.getRuntime().maxMemory())
-    val source = decodeEditorPhoto(context, item.uri, heapLimit)
+    val decodeEdge = editorExportDecodeEdge(state, options.maxEdge, heapLimit)
+    val source = decodeEditorPhoto(context, item.uri, decodeEdge, fallbackBudgetEdge = heapLimit)
     val crop = editorPixelCrop(source.width, source.height, state.crop, state.pixelAspect, state.rotationQuarters)
     val cropRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
     val cropped = cropRect.width() != source.width || cropRect.height() != source.height
@@ -3268,6 +3270,7 @@ private fun saveEdited(
                     error("Photo encode failed")
                 }
             } ?: error("cannot open output")
+            checkCancelled()
             // Provenance jujur: tanpa GPS/EXIF kamera warisan; sumber AI
             // dicatat di deskripsi supaya tidak terhapus diam-diam.
             val aiName = runCatching {
@@ -3289,26 +3292,24 @@ private fun saveEdited(
                 }
             }.getOrNull() else null
             checkCancelled()
-            runCatching {
-                resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                    val exif = ExifInterface(pfd.fileDescriptor)
-                    exif.setAttribute(
-                        ExifInterface.TAG_SOFTWARE, "Raya Gallery",
-                    )
-                    exif.setAttribute(
-                        ExifInterface.TAG_IMAGE_DESCRIPTION,
-                        if (aiName != null) {
-                            "Edited copy. Source metadata mentions $aiName."
-                        } else {
-                            "Edited copy made with Raya Gallery."
-                        },
-                    )
-                    cameraDate?.let { exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
-                    exif.saveAttributes()
-                } ?: error("Could not write output metadata")
-            }.getOrElse {
-                if (aiName != null || cameraDate != null) throw it
-            }
+            // saveAttributes rewrites the file. Even optional metadata failures can leave
+            // partial bytes, so let the pending-row cleanup handle any failed rewrite.
+            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                val exif = ExifInterface(pfd.fileDescriptor)
+                exif.setAttribute(
+                    ExifInterface.TAG_SOFTWARE, "Raya Gallery",
+                )
+                exif.setAttribute(
+                    ExifInterface.TAG_IMAGE_DESCRIPTION,
+                    if (aiName != null) {
+                        "Edited copy. Source metadata mentions $aiName."
+                    } else {
+                        "Edited copy made with Raya Gallery."
+                    },
+                )
+                cameraDate?.let { exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
+                exif.saveAttributes()
+            } ?: error("Could not write output metadata")
             checkCancelled()
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)

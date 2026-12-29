@@ -1,7 +1,7 @@
 package com.limaraya.raya.data
 
 /**
- * Database label AI Raya, versi 2026-12-24.
+ * Database label AI Raya, versi 2026-12-29.
  *
  * Sumber AI-generated yang dikenali dari metadata header file
  * (C2PA / XMP / IPTC / EXIF teks / PNG text chunk / atom MP4-MOV).
@@ -20,7 +20,7 @@ package com.limaraya.raya.data
  * 4. Kata ambigu (grok, flux, wan, kling, pika, luma, veo) butuh
  *    konteks generator/model/AI di sekitarnya atau field provenance.
  */
-const val AI_LABEL_DB_VERSION = "2026-12-24"
+const val AI_LABEL_DB_VERSION = "2026-12-29"
 
 enum class AiSource(val displayName: String) {
     OpenAI("OpenAI"),
@@ -299,18 +299,8 @@ private fun detectInLowercase(text: String): AiDetection? {
             500 + 84, "header",
         )
     }
-    // Meta di konteks C2PA.
-    if (text.hasBoundedNear(
-            "meta",
-            listOf("c2pa", "claim_generator", "claim generator", "content credentials", "contentcredentials"),
-            radius = 64,
-        )
-    ) {
-        candidates += Candidate(
-            Rule("meta", AiSource.MetaAI, "Meta AI", "Meta (C2PA)", priority = 72),
-            500 + 72, "header",
-        )
-    }
+    // A C2PA claim generator may simply sign a camera file. Require an
+    // explicit Meta AI tool or generation marker, never just the company name.
     val best = candidates.maxByOrNull { it.score }
     if (best != null) {
         return AiDetection(
@@ -338,9 +328,7 @@ private fun detectInLowercase(text: String): AiDetection? {
     if (text.hasBounded("trainedalgorithmicmedia")) {
         return generic("trainedAlgorithmicMedia")
     }
-    if (text.hasBounded("digitalsourcetype") && text.contains("algorithmic")) {
-        return generic("digitalSourceType: algorithmic")
-    }
+    // IPTC algorithmicMedia is procedural media without sampled training data.
     for ((pattern, evidence) in listOf(
         "ai-generated" to "AI-generated",
         "ai generated" to "AI generated",

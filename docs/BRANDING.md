@@ -26,11 +26,7 @@ python3 scripts/generate-launcher-icons.py
 python3 scripts/check-launcher-icons.py
 ```
 
-README uses a raster preview derived from the generated catalog (not a separate artwork master). Refresh after catalog edits:
-
-```sh
-inkscape docs/assets/raya-icon-catalog.svg --export-type=png --export-filename=/tmp/raya-icon-catalog.png --export-width=1380
-magick /tmp/raya-icon-catalog.png -quality 90 docs/assets/raya-icon-catalog.webp
-```
+The six-pair SVG above is generated from the launcher catalog. The README
+uses a separate social image. The obsolete 13-choice WebP has been retired.
 
 [Android resource qualifiers](https://developer.android.com/guide/topics/resources/providing-resources) · [Android adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) · [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3)

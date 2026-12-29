@@ -57,20 +57,20 @@ internal fun encodePairingPayload(payload: PairingPayload): String {
 }
 
 internal fun decodePairingPayload(text: String, nowMs: Long): PairingPayload? {
-    if (!text.startsWith("raya-pair:")) return null
+    if (text.length > 4096 || !text.startsWith("raya-pair:")) return null
     return runCatching {
         val json = JSONObject(String(
             Base64.getUrlDecoder().decode(text.removePrefix("raya-pair:")), Charsets.UTF_8))
         require(json.optInt("v") == 1)
         val host = json.getString("host")
-        require(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
+        require(isPairingAddress(host))
         val port = json.getInt("port")
         require(port in 1024..65535)
         val token = Base64.getUrlDecoder().decode(json.getString("token"))
         require(token.size == 32)
         val expires = json.getLong("exp")
         require(expires > nowMs && expires - nowMs <= 15 * 60_000L)
-        PairingPayload(host, port, token, json.optString("name").take(60), expires)
+        PairingPayload(host, port, token, pairingLabel(json.optString("name"), 60).ifBlank { "Raya" }, expires)
     }.getOrNull()
 }
 

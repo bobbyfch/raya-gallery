@@ -98,7 +98,8 @@ import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.data.inVisibleLibrary
-import com.limaraya.raya.data.mediaProvenanceConfidenceLabel
+import com.limaraya.raya.data.mediaProvenanceEvidence
+import com.limaraya.raya.data.AiMediaAction
 import com.limaraya.raya.data.mediaProvenanceTitle
 import com.limaraya.raya.data.mediaInfoEdits
 import com.limaraya.raya.data.parseCaptureDateEstimate
@@ -469,7 +470,7 @@ internal fun InfoSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AiBrandMark()
+                        if (provenance.action != AiMediaAction.Credentials) AiBrandMark()
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(mediaProvenanceTitle(provenance), style = MaterialTheme.typography.titleSmall)
                             provenance.model?.let { model ->
@@ -478,10 +479,8 @@ internal fun InfoSheet(
                             if (provenance.provider == null) provenance.softwareHint?.let { appName ->
                                 Text(t("App: $appName", "Aplikasi: $appName"), style = MaterialTheme.typography.bodySmall)
                             }
-                            mediaProvenanceConfidenceLabel(provenance)?.let { confidence ->
-                                Text(confidence, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            Text(mediaProvenanceEvidence(provenance), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     }
