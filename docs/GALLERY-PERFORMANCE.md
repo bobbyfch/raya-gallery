@@ -75,7 +75,7 @@ References: [Create Baseline Profiles](https://developer.android.com/topic/perfo
 
 ### Hosted emulator (optional)
 
-The `Gallery benchmark and visual smoke` workflow is manual-only. Run it only on an explicit request; routine Nightly publishing does not wait for it.
+The `Gallery benchmark and visual smoke` workflow is manual-only. Run it only on an explicit request; routine source pushes do not launch it. Visual mode runs four independent fresh emulator jobs (phone and wide navigation; phone and wide editor), using the supported software rendering mode. All jobs must pass before claiming visual QA success. ANR events and stack diagnostics are retained; software emulator frame times are not physical-device results.
 Dispatch it on main from Actions, choosing 100 items first to validate
 setup. It installs a release-equivalent APK with an ephemeral QA-only
 signature, grants media access on a disposable emulator, generates the

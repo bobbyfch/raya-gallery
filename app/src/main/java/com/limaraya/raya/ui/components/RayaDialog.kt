@@ -11,6 +11,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,6 +78,7 @@ internal fun Modifier.rayaScrollCue(scroll: ScrollState, color: Color): Modifier
  * to the body. Horizontal strips and deliberately bounded lazy pickers can
  * still scroll independently. The outer body already handles short windows.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RayaAlertDialog(
     onDismissRequest: () -> Unit,
@@ -108,7 +111,51 @@ internal fun RayaAlertDialog(
         }
     } else null
     MaterialTheme(colorScheme = colors) {
-        AlertDialog(
+        // Material AlertDialog's fixed title/spacing/CTA consumes most of a
+        // 320dp landscape window. Put the title and fields in one bounded
+        // scroll surface, with the action group always reachable.
+        if (screenHeight < 420 || LocalDensity.current.fontScale > 1.45f) {
+            val largeText = LocalDensity.current.fontScale > 1.45f
+            val content: @Composable () -> Unit = {
+                icon?.invoke()
+                ProvideTextStyle(MaterialTheme.typography.titleLarge) { accessibleTitle?.invoke() }
+                if (text != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+            }
+            val actions: @Composable () -> Unit = {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+            Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+                Surface(
+                    modifier = modifier.widthIn(max = 392.dp).fillMaxWidth()
+                        .heightIn(max = (screenHeight - 24).coerceAtLeast(160).dp),
+                    shape = RoundedCornerShape(Bloom.sheetRadius),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    if (largeText) {
+                        Column(Modifier.rayaScrollCue(bodyScroll, colors.onSurfaceVariant.copy(alpha = .32f))
+                            .verticalScroll(bodyScroll).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            content()
+                            actions()
+                        }
+                    } else {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+                                .rayaScrollCue(bodyScroll, colors.onSurfaceVariant.copy(alpha = .32f))
+                                .verticalScroll(bodyScroll),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                content()
+                            }
+                            actions()
+                        }
+                    }
+                }
+            }
+        } else AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             dismissButton = dismissButton,

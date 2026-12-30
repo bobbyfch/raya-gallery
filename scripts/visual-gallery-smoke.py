@@ -58,11 +58,13 @@ def _ancestors(node, parent):
         yield node
 
 
-def find_node(root, labels, click=False):
+def find_node(root, labels, click=False, described=False):
     candidates = []
     parent = {child: node for node in root.iter() for child in node}
     for node in root.iter("node"):
         if node.get("package") != PKG or not (set(labels) & exact_labels(node)):
+            continue
+        if described and node.get("content-desc") not in labels:
             continue
         if click:
             target = node
@@ -169,12 +171,18 @@ class Reporter:
         self.last_xml = raw
         return ET.fromstring(raw)
 
-    def wait(self, *labels, click=False, seconds=40):
+    def wait(self, *labels, click=False, seconds=40, described=False):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             try:
                 root = self.dump()
-                found = find_node(root, labels, click)
+                for alert in root.iter("node"):
+                    if alert.get("package") == "android" and any(
+                        "isn't responding" in label or "keeps stopping" in label
+                        for label in exact_labels(alert) if "Raya Gallery" in label
+                    ):
+                        raise SmokeError("Android reported Raya Gallery ANR/crash")
+                found = find_node(root, labels, click, described)
                 if found is not None:
                     return found, root
             except (ET.ParseError, subprocess.TimeoutExpired, TransientDump):
@@ -186,9 +194,9 @@ class Reporter:
         node, _ = self.wait(*labels)
         return check_bounds(node, *display_config())
 
-    def tap(self, *labels):
+    def tap(self, *labels, described=False):
         for attempt in range(4):
-            node, root = self.wait(*labels, click=True)
+            node, root = self.wait(*labels, click=True, described=described)
             try:
                 x1, y1, x2, y2 = action_bounds(node, root, *display_config())
                 break
@@ -204,15 +212,15 @@ class Reporter:
         adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*32//100), "300")
         time.sleep(.5)
 
-    def reveal_in_form(self, *labels, attempts=5):
+    def reveal_in_form(self, *labels, attempts=5, click=True):
         # A short modal can contain a perfectly functional scrolling form.
         # Only swipe the one visible app ScrollView, never the sheet handle,
         # OS bar, or an underlying gallery. Re-check the exact target after
         # each movement and require a fully actionable accessibility bound.
         for attempt in range(attempts):
             try:
-                node, _ = self.wait(*labels, click=True, seconds=7)
-                return check_bounds(node, *display_config(), click=True)
+                node, _ = self.wait(*labels, click=click, seconds=7)
+                return check_bounds(node, *display_config(), click=click)
             except SmokeError:
                 if attempt + 1 == attempts or self.last_xml is None:
                     raise
@@ -391,7 +399,7 @@ def tap_synthetic_photo(reporter, exclude=()):
             if node is None:
                 continue
             try:
-                x1,y1,x2,y2 = check_bounds(node, *display_config(), click=True)
+                x1,y1,x2,y2 = action_bounds(node, root, *display_config())
             except SmokeError:
                 continue
             adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
@@ -420,7 +428,7 @@ def smoke_local_pickers(reporter):
         reporter.tap(label, localized)
         reporter.capture(f"12-{label.split()[0].lower()}-picker", picker, picker_id)
         if label != "Collage":
-            reporter.tap("All photos", "Semua foto")
+            reporter.tap("Photos", "Foto")
         first = tap_synthetic_photo(reporter)
         reporter.assert_label("Use 1 photo", "Gunakan 1 foto")
         reporter.tap("Albums", "Album")
@@ -540,14 +548,15 @@ def run_layout(out, name, focused=False):
         # On the current You screen, Collections is itself a shelf tab.
         # Open the actual create control before switching shelves (which
         # may also have an empty-state create control).
-        reporter.tap("New collection", "Koleksi baru")
+        reporter.tap("New collection", "Koleksi baru", described=True)
         reporter.capture("05a-collection-create-menu", "Regular collection", "Koleksi biasa")
         reporter.tap("Regular collection", "Koleksi biasa")
         reporter.capture("05b-collection-name", "Name", "Nama")
         reporter.back()
         # Exercise the second form affected by the same scroll ownership bug.
-        reporter.tap("New collection", "Koleksi baru")
+        reporter.tap("New collection", "Koleksi baru", described=True)
         reporter.tap("Smart album", "Album pintar")
+        reporter.reveal_in_form("Search rule", "Filter pencarian", click=False)
         reporter.capture("05b-smart-album-rule", "Search rule", "Filter pencarian")
         reporter.back()
         reporter.tap("Collections", "Koleksi")
@@ -760,6 +769,7 @@ def main():
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--count", type=int, choices=[100, 1000, 5000, 10000, 25000, 50000, 100000], default=100)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--suite", choices=["all", "phone", "wide"], default="all")
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -774,6 +784,8 @@ def main():
         set_appearance("no", 1.0)
         failures = []
         for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
+            if args.suite == "phone" and name != "phone-320dp": continue
+            if args.suite == "wide" and name == "phone-320dp": continue
             set_display(width, height, density)
             try:
                 run_layout(args.output, name)
@@ -782,8 +794,9 @@ def main():
                 print(f"FAIL {failures[-1]}", flush=True)
         # A focused pass isolates theme and large-text regressions without
         # rerunning every capsule/date operation at each appearance setting.
-        set_display(640, 1136, 320)
+        if args.suite != "wide": set_display(640, 1136, 320)
         for name, theme, scale in (("phone-320dp-dark", "yes", 1.0), ("phone-320dp-font-200", "no", 2.0)):
+            if args.suite == "wide": continue
             set_appearance(theme, scale)
             try:
                 run_layout(args.output, name, focused=True)

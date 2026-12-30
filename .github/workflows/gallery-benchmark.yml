@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       extended_on_failure:
-        description: "Continue expensive editor diagnostics after an earlier QA failure"
+        description: "Retained for compatibility; isolated QA suites collect diagnostics independently"
         type: boolean
         default: false
 
@@ -34,6 +34,15 @@ concurrency:
 
 jobs:
   benchmark:
+    # All required visual suites run independently on fresh emulators. This
+    # avoids the graphics state accumulation of one long serial session and
+    # gives the entire set of diagnostics even if an individual suite fails.
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        suite: ${{ fromJSON(inputs.visual_smoke && '["nav-phone","nav-wide","editor-phone","editor-wide"]' || '["benchmark"]') }}
+    name: QA (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -92,7 +101,7 @@ jobs:
       - name: Boot dedicated emulator
         run: |
           mkdir -p "$RUNNER_TEMP/qa-results"
-          "$ANDROID_HOME/emulator/emulator" -avd raya-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -partition-size 8192 > "$RUNNER_TEMP/qa-results/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd raya-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -memory 2048 -partition-size 8192 > "$RUNNER_TEMP/qa-results/emulator.log" 2>&1 &
           emulator_pid=$!
           echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
           export ANDROID_SERIAL=emulator-5554
@@ -126,6 +135,7 @@ jobs:
           timeout 900 adb shell content call --uri content://media --method scan_volume --arg external_primary > "$RUNNER_TEMP/qa-results/scanner.txt" || true
           timeout 900 bash -c 'until [[ "$(adb shell "content query --uri content://media/external/images/media --projection _id --where \"relative_path LIKE '\''Pictures/RayaSynthetic/%'\''\"" | grep -c "^Row:" || true)" == "$MEDIA_COUNT" ]]; do sleep 15; done'
       - name: Run unattended startup and scroll benchmark
+        if: matrix.suite == 'benchmark' || matrix.suite == 'nav-phone'
         env:
           MEDIA_COUNT: ${{ inputs.media_count || '100' }}
           RAYA_QA_DEVICE: disposable
@@ -133,23 +143,21 @@ jobs:
         run: |
           timeout 600 bash scripts/benchmark-gallery-device.sh "$MEDIA_COUNT" "$RUNNER_TEMP/qa-results/run"
       - name: Optional visual navigation and layout smoke
-        if: inputs.visual_smoke
+        if: startsWith(matrix.suite, 'nav-')
         env:
           MEDIA_COUNT: ${{ inputs.media_count || '100' }}
           RAYA_QA_DEVICE: disposable
           RAYA_QA_AUTOMATION: emulator
         run: |
-          timeout 1800 python3 scripts/visual-gallery-smoke.py "$RUNNER_TEMP/qa-results/visual" --count "$MEDIA_COUNT"
+          timeout 1800 python3 scripts/visual-gallery-smoke.py "$RUNNER_TEMP/qa-results/visual" --count "$MEDIA_COUNT" --suite ${{ matrix.suite == 'nav-phone' && 'phone' || 'wide' }}
       - name: Extended editor, details and output QA
-        # A passing gate always runs the extended suite. A failed gate stops
-        # early unless the operator explicitly requests more diagnostics.
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && inputs.visual_smoke && (success() || inputs.extended_on_failure) }}
+        if: startsWith(matrix.suite, 'editor-')
         env:
           MEDIA_COUNT: ${{ inputs.media_count || '100' }}
           RAYA_QA_DEVICE: disposable
           RAYA_QA_AUTOMATION: emulator
         run: |
-          timeout 2100 python3 scripts/visual-gallery-editor-audit.py "$RUNNER_TEMP/qa-results/editor-visual" --count "$MEDIA_COUNT"
+          timeout 2100 python3 scripts/visual-gallery-editor-audit.py "$RUNNER_TEMP/qa-results/editor-visual" --count "$MEDIA_COUNT" --suite ${{ matrix.suite == 'editor-phone' && 'phone' || 'wide' }}
       - name: Collect diagnostics and stop emulator
         if: always()
         run: |
@@ -159,10 +167,18 @@ jobs:
           # the root exception from the last 2,000 main-buffer lines.
           timeout 30 adb logcat -b crash -d > "$RUNNER_TEMP/qa-results/crash.txt" || true
           timeout 30 adb logcat -d -t 2000 > "$RUNNER_TEMP/qa-results/logcat.txt" || true
+          timeout 30 adb logcat -b events -d > "$RUNNER_TEMP/qa-results/events.txt" || true
+          timeout 45 adb shell dumpsys dropbox --print data_app_anr > "$RUNNER_TEMP/qa-results/anr.txt" || true
           adb emu kill || true
+          # A detected app ANR or crash is material even when a UI test recovers.
+          if grep -Eq 'am_anr.*com\.limaraya\.raya|am_crash.*com\.limaraya\.raya' "$RUNNER_TEMP/qa-results/events.txt" ||
+             grep -Fq 'Process: com.limaraya.raya' "$RUNNER_TEMP/qa-results/crash.txt"; then
+            echo "::error::App ANR or crash recorded; inspect diagnostic artifact"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: raya-benchmark-${{ github.sha }}-${{ inputs.media_count || '100' }}
+          name: raya-benchmark-${{ github.sha }}-${{ inputs.media_count || '100' }}-${{ matrix.suite }}
           path: ${{ runner.temp }}/qa-results
           retention-days: 7

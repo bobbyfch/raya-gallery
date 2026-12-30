@@ -23,8 +23,8 @@ Reporter = smoke.Reporter
 SmokeError = smoke.SmokeError
 
 def tap(reporter, *labels):
-    node, _ = reporter.wait(*labels, click=True, seconds=12)
-    x1, y1, x2, y2 = smoke.check_bounds(node, *smoke.display_config(), click=True)
+    node, root = reporter.wait(*labels, click=True, seconds=12)
+    x1, y1, x2, y2 = smoke.action_bounds(node, root, *smoke.display_config())
     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
     time.sleep(.6)
 
@@ -185,7 +185,7 @@ def editor(reporter, full):
     reporter.capture("11-crop", "Crop", "Potong")
     tap(reporter, "Export", "Ekspor")
     reporter.capture("12-export", "Save a copy", "Simpan salinan")
-    assert_action(reporter, "Save copy", "Simpan salinan")
+    assert_action(reporter, "Save", "Simpan")
     reporter.back()
     if full:
         tap(reporter, "Auto Enhance", "Sempurnakan otomatis")
@@ -196,8 +196,12 @@ def details(reporter):
     name = open_photo(reporter)
     tap(reporter, "Info", "Detail", "Informasi")
     # Filename exists in the inspector independently of date or locale.
-    reporter.capture("14-info", "File actions", "Tindakan berkas")
-    reporter.assert_label(name)
+    reporter.capture("14-info", "File options", "Opsi file")
+    reporter.assert_label("Added · " + name, "Captured · " + name,
+                          "Ditambahkan · " + name, "Diambil · " + name)
+    tap(reporter, "File options", "Opsi file")
+    reporter.capture("14b-file-options", "Copy file name", "Salin nama berkas")
+    reporter.back()
     # Intentionally do not edit the original, enable Vault, or expose secure content.
     reporter.back()
 
@@ -219,6 +223,7 @@ def screenshot_browsing(reporter):
     smoke.reveal_action(reporter, "Settings", "Pengaturan")
     tap(reporter, "Settings", "Pengaturan")
     reporter.capture("20-settings", "Settings", "Pengaturan")
+    smoke.reveal_action(reporter, "Appearance", "Tampilan")
     tap(reporter, "Appearance", "Tampilan")
     reporter.capture("21-appearance", "Appearance", "Tampilan")
     smoke.start_moments(reporter)
@@ -306,10 +311,10 @@ def export_once(out, expected):
     if "raya-edit-" in exported_rows():
         raise SmokeError("Export proof requires a clean output folder")
     # Apply a real non-original look, then save an independent copy.
-    tap(reporter, "FL-01")
+    tap(reporter, "Kodak Portra 400")
     tap(reporter, "Export", "Ekspor")
     reporter.capture("save-options", "Save a copy", "Simpan salinan")
-    tap(reporter, "Save copy", "Simpan salinan")
+    tap(reporter, "Save", "Simpan")
     end = time.monotonic() + 45
     while time.monotonic() < end:
         rows = exported_rows()
@@ -353,6 +358,7 @@ def main():
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--count", type=int, choices=[100, 1000, 5000, 10000, 25000, 50000, 100000], default=100)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--suite", choices=["all", "phone", "wide"], default="all")
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -373,17 +379,20 @@ def main():
             ("phone-320dp-dark", 640, 1136, 320, "yes", 1.0, False),
             ("phone-320dp-font-200", 640, 1136, 320, "no", 2.0, False),
         ]:
+            if args.suite == "phone" and (name.startswith("landscape") or name.startswith("tablet")): continue
+            if args.suite == "wide" and not (name.startswith("landscape") or name.startswith("tablet")): continue
             smoke.set_display(w, h, density)
             smoke.set_appearance(theme, fs)
             errors.extend({"layout": name, **error} for error in layout(args.output, name, full))
-        try:
-            chrome_probe(args.output)
-        except Exception as exc:
-            errors.append({"step": "chrome", "error": str(exc)})
-        try:
-            export_once(args.output, args.count)
-        except Exception as exc:
-            errors.append({"step": "export-proof", "error": str(exc)})
+        if args.suite != "wide":
+            try:
+                chrome_probe(args.output)
+            except Exception as exc:
+                errors.append({"step": "chrome", "error": str(exc)})
+            try:
+                export_once(args.output, args.count)
+            except Exception as exc:
+                errors.append({"step": "export-proof", "error": str(exc)})
         (args.output / "issues.json").write_text(json.dumps(errors, indent=2))
     finally:
         try:

@@ -273,6 +273,72 @@ internal fun InfoSheet(
                 .padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
           ) {
+            // Reserve a separate action row at narrow widths or large font scales.
+            // Keeping 96dp of controls beside the date left only 84dp for text.
+            val compactHeader = LocalConfiguration.current.screenWidthDp < 420 || largeText
+            val headerActions: @Composable () -> Unit = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!item.trashed) Box {
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_dots_three_light,
+                            contentDescription = t("File options", "Opsi file"),
+                            onClick = { actionsOpen = true },
+                            enabled = !saving,
+                        )
+                        RayaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                            FileMenuItem(R.drawable.ic_native_copy, t("Copy file name", "Salin nama berkas")) {
+                                actionsOpen = false
+                                runCatching {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText(t("File name", "Nama berkas"), item.name))
+                                }.onSuccess {
+                                    status = t("File name copied", "Nama berkas disalin")
+                                }.onFailure {
+                                    status = t("Couldn't copy the name.", "Nama tidak dapat disalin.")
+                                }
+                            }
+                            FileMenuItem(R.drawable.ic_share, t("Share", "Bagikan")) {
+                                actionsOpen = false; leave(onShare)
+                            }
+                            onEdit?.let { edit ->
+                                FileMenuItem(R.drawable.ic_native_edit, t("Edit", "Edit")) {
+                                    actionsOpen = false; leave(edit)
+                                }
+                            }
+                            if (item.id >= 0) {
+                                HorizontalDivider()
+                                FileMenuItem(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) {
+                                    actionsOpen = false; leave { action = FileInfoAction.Rename }
+                                }
+                                FileMenuItem(R.drawable.ic_photo_album, t("Move or copy", "Pindah atau salin")) {
+                                    actionsOpen = false; leave { action = FileInfoAction.MoveCopy }
+                                }
+                                FileMenuItem(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) {
+                                    actionsOpen = false; leave { action = FileInfoAction.Today }
+                                }
+                                HorizontalDivider()
+                                FileMenuItem(R.drawable.ic_archive, if (item.key in prefs.archived)
+                                    t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan")) {
+                                    actionsOpen = false; leave { onToggleArchive() }
+                                }
+                                FileMenuItem(R.drawable.ic_delete, t("Move to trash", "Pindah ke sampah"), destructive = true) {
+                                    actionsOpen = false; leave(onDelete)
+                                }
+                            }
+                        }
+                    }
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_x_regular,
+                        contentDescription = t("Close", "Tutup"),
+                        onClick = { leave(onDismiss) },
+                        enabled = !saving,
+                    )
+                }
+            }
+            if (compactHeader) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                headerActions()
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!reviewingWidgetScope && !largeText) MediaThumb(
@@ -334,61 +400,8 @@ internal fun InfoSheet(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                if (!item.trashed) Box {
-                    ChromeCircleButton(
-                        icon = R.drawable.ic_raya_dots_three_light,
-                        contentDescription = t("File options", "Opsi file"),
-                        onClick = { actionsOpen = true },
-                        enabled = !saving,
-                    )
-                    RayaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                        FileMenuItem(R.drawable.ic_native_copy, t("Copy file name", "Salin nama berkas")) {
-                            actionsOpen = false
-                            runCatching {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText(t("File name", "Nama berkas"), item.name))
-                            }.onSuccess {
-                                status = t("File name copied", "Nama berkas disalin")
-                            }.onFailure {
-                                status = t("Couldn't copy the name.", "Nama tidak dapat disalin.")
-                            }
-                        }
-                        FileMenuItem(R.drawable.ic_share, t("Share", "Bagikan")) {
-                            actionsOpen = false; leave(onShare)
-                        }
-                        onEdit?.let { edit ->
-                            FileMenuItem(R.drawable.ic_native_edit, t("Edit", "Edit")) {
-                                actionsOpen = false; leave(edit)
-                            }
-                        }
-                        if (item.id >= 0) {
-                            HorizontalDivider()
-                            FileMenuItem(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) {
-                                actionsOpen = false; leave { action = FileInfoAction.Rename }
-                            }
-                            FileMenuItem(R.drawable.ic_photo_album, t("Move or copy", "Pindah atau salin")) {
-                                actionsOpen = false; leave { action = FileInfoAction.MoveCopy }
-                            }
-                            FileMenuItem(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) {
-                                actionsOpen = false; leave { action = FileInfoAction.Today }
-                            }
-                            HorizontalDivider()
-                            FileMenuItem(R.drawable.ic_archive, if (item.key in prefs.archived)
-                                t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan")) {
-                                actionsOpen = false; leave { onToggleArchive() }
-                            }
-                            FileMenuItem(R.drawable.ic_delete, t("Move to trash", "Pindah ke sampah"), destructive = true) {
-                                actionsOpen = false; leave(onDelete)
-                            }
-                        }
-                    }
-                }
-                ChromeCircleButton(
-                    icon = R.drawable.ic_raya_x_regular,
-                    contentDescription = t("Close", "Tutup"),
-                    onClick = { leave(onDismiss) },
-                    enabled = !saving,
-                )
+                if (!compactHeader) headerActions()
+
             }
 
             val showMomentAction = onShowInTimeline != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)

@@ -7,7 +7,7 @@
 - 🔋 Background scans take breaks when the device is hot; progress alerts stay quiet until needed.
 - 🎞️ PiP shows the video, not the gallery controls. Brightness returns to normal when leaving the viewer.
 - 🧹 Clear preview cache without deleting photos, edits, collections or presets.
-- 🌼 Collection tabs show their full names on small screens; collection, editing and settings dialogs scroll without overlapping or crashing.
+- 🌼 Collection tabs show their full names on small screens; collection, editing and settings dialogs use one scrollable body. Photo details have more space for the date and filename on narrow screens.
 
 Stable 1.0.4 stays available until the candidate is verified and publication approved.
 
