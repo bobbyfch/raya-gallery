@@ -15,6 +15,9 @@ private val stagedFilmFile = Regex("""(?:frame-\d+\.jpg|preview\.mp4|film\.mp4|s
 /** One maintenance pass per app process. Never walk the media library or
  * recurse into arbitrary cache directories. Only our known expired files. */
 internal fun pruneTemporaryGalleryCache(root: File, now: Long = System.currentTimeMillis()) {
+    // Refuse a symbolic root before constructing or traversing any child.
+    // A child inside a symbolic parent need not be a symlink itself.
+    if (Files.isSymbolicLink(root.toPath())) return
     fun prune(dir: File, names: Regex, maxAge: Long) {
         if (Files.isSymbolicLink(dir.toPath())) return
         dir.listFiles()?.forEach { candidate ->
@@ -29,7 +32,6 @@ internal fun pruneTemporaryGalleryCache(root: File, now: Long = System.currentTi
     // Process death can strand a private video draft. Only the exact generated
     // UUID directories and expected regular children may be retired. Do not
     // touch recent drafts or follow any symlink/unknown nested content.
-    if (Files.isSymbolicLink(root.toPath())) return
     // A killed process can leave selected source snapshots in a private redaction
     // session. Retire only expired generated UUID directories and known files,
     // never a fresh session, symlink, or unexpected child.

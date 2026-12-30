@@ -73,6 +73,7 @@ internal fun CopyOperations(queue: SafeCopyQueue) {
 private fun CopyJobDetails(job: CopyJobProgress, queue: SafeCopyQueue, capacity: Boolean) {
     val title = when (job.operation) {
         CopyOperation.PasteTone -> t("Paste tone", "Tempel tone")
+        CopyOperation.PhotoConvert -> t("Convert & compress", "Konversi & kompres")
     }
     val phase = when (job.phase) {
         CopyJobPhase.Queued -> t("Waiting", "Menunggu")
@@ -97,6 +98,9 @@ private fun CopyJobDetails(job: CopyJobProgress, queue: SafeCopyQueue, capacity:
                 CopyFailure.Unsupported -> t("$count unsupported", "$count tidak didukung")
                 CopyFailure.Memory -> t("$count not enough memory", "$count gagal karena memori kurang")
                 CopyFailure.Save -> t("$count couldn't be saved", "$count gagal disimpan")
+                CopyFailure.NotSmaller -> t("$count would not be smaller", "$count tidak akan lebih kecil")
+                CopyFailure.TargetMissed -> t("$count exceeded the target size", "$count melebihi target ukuran")
+                CopyFailure.OriginalSizeUnknown -> t("$count original size unknown", "$count ukuran asli tidak diketahui")
                 CopyFailure.Unknown -> t("$count uncertain; check saved copies", "$count belum pasti; cek salinan")
             }, style = MaterialTheme.typography.bodySmall)
         }

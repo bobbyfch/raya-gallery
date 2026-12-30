@@ -145,6 +145,7 @@ fun ToolsScreen(
     // Dialogs whose result/receipt/draft waits above the lock gate reopen
     // below auth after an unlock; explicit dismiss cleared the registry.
     RayaReopenEffect("redact-tools", activeTool != null) { activeTool = ToolEntry.Redact }
+    RayaReopenEffect("batch-compress", activeTool != null) { activeTool = ToolEntry.Compress }
     RayaReopenEffect("batch-rename", activeTool != null) { activeTool = ToolEntry.BatchRename }
     RayaReopenEffect("organize-folders", organizerSeed != null || activeTool != null) {
         organizerSeed = emptySet()
@@ -302,7 +303,7 @@ fun ToolsScreen(
         ToolEntry.PasteTone -> if (hasCopiedTone) {
             BatchToneDialog(onDismiss = dismissTool, operations = vm.operations, items = visibleItems)
         }
-        ToolEntry.Compress -> CompressMediaDialog(onDismiss = dismissTool, onSaved = { vm.reload() }, items = visibleItems)
+        ToolEntry.Compress -> CompressMediaDialog(onDismiss = dismissTool, onSaved = { vm.reload() }, items = visibleItems, operations = vm.operations)
         ToolEntry.BatchRename -> BatchRenameDialog(vm, visibleItems, onDismiss = dismissTool)
         ToolEntry.LongScreenshot -> LongScreenshotDialog(items = visibleItems, onDismiss = dismissTool, onSaved = { vm.reload() })
         ToolEntry.ExtractAudio -> ExtractAudioDialog(onDismiss = dismissTool, items = visibleItems)

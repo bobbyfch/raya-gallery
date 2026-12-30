@@ -198,4 +198,56 @@ class SearchQueryTest {
         assertEquals(listOf("sunset"), parsed.terms)
         assertEquals("Sunset tag:\"Family 2024\"", toggleSearchMonth(changed, "2025-04"))
     }
+
+    @Test fun rawAndScreenRecordingRulesPreserveExplicitExtensions() {
+        assertTrue(parseQuery("RAW pantai", now).onlyRaw)
+        assertEquals(listOf("pantai"), parseQuery("RAW pantai", now).terms)
+        val legacy = parseQuery("format:dng", now)
+        assertFalse(legacy.onlyRaw)
+        assertEquals(setOf("dng"), legacy.extensions)
+        assertEquals(parseQuery("screen recordings", now), parseQuery("rekaman layar", now))
+        assertTrue(parseQuery("screen recordings", now).onlyScreenRecording)
+        assertTrue(parseQuery("screen recordings", now).terms.isEmpty())
+        val recording = SearchFilterChoice.ScreenRecordings.toggle("video 4K tag:\"Family Trip\" sunset", "screen recordings")
+        val parsed = parseQuery(recording, now)
+        assertTrue(parsed.onlyScreenRecording)
+        assertTrue(parsed.only4k)
+        assertEquals(setOf("family trip"), parsed.requiredTags)
+        assertEquals(listOf("sunset"), parsed.terms)
+        val raw = parseQuery(SearchFilterChoice.Raw.toggle(recording, "RAW"), now)
+        assertTrue(raw.onlyRaw)
+        assertFalse(raw.onlyScreenRecording)
+        assertFalse(raw.only4k)
+        assertEquals(setOf("family trip"), raw.requiredTags)
+        assertEquals("sunset", clearSearchFilters("screen recordings sunset"))
+    }
+
+    @Test fun screenRecordingClassifierRequiresVideoAndStrongNamingHint() {
+        assertTrue(isLikelyScreenRecording(true, "DCIM/Screen recordings/", "", "video.mp4"))
+        assertTrue(isLikelyScreenRecording(true, "MIUI/screenrecorder/", "", "video.mp4"))
+        assertTrue(isLikelyScreenRecording(true, "Movies/", "", "Screen_Recording_2026.mp4"))
+        assertFalse(isLikelyScreenRecording(false, "DCIM/Screen recordings/", "", "image.jpg"))
+        assertFalse(isLikelyScreenRecording(true, "Movies/", "", "my screen recording party.mp4"))
+        assertFalse(isLikelyScreenRecording(true, "DCIM/Camera/", "", "ScreenRecorderparty.mp4"))
+    }
+
+    @Test fun longerWordsTolerateOneTypoButNeverNumericOrShortNoise() {
+        assertTrue(fuzzyScore("pamtai", "pantai.jpg") > 0)
+        assertTrue(fuzzyScore("patnai", "pantai.jpg") > 0)
+        assertTrue(fuzzyScore("pantaai", "pantai.jpg") > 0)
+        assertTrue(fuzzyScore("panai", "pantai.jpg") > 0)
+        assertEquals(-1, fuzzyScore("pamxai", "pantai.jpg"))
+        assertEquals(-1, fuzzyScore("pxn", "pan.jpg"))
+        assertEquals(-1, fuzzyScore("123456", "123956.jpg"))
+        assertTrue(fuzzyScore("pantai", "pantai.jpg") > fuzzyScore("patnai", "pantai.jpg"))
+    }
+
+    @Test fun onlySmartFacetsRequireInsightSnapshot() {
+        assertFalse(parseQuery("pantai video 4k", now).requiresSmartInsights)
+        assertFalse(parseQuery("RAW format:arw", now).requiresSmartInsights)
+        assertFalse(parseQuery("tag:\"Family Trip\" rating:>=4", now).requiresSmartInsights)
+        assertTrue(parseQuery("hdr:yes", now).requiresSmartInsights)
+        assertTrue(parseQuery("quality:blurry", now).requiresSmartInsights)
+        assertTrue(parseQuery("camera:\"Pixel 9\"", now).requiresSmartInsights)
+    }
 }

@@ -51,4 +51,17 @@ class WallpaperSuggestionsTest {
         assertFalse(eligible(animated = true)); assertFalse(eligible(screenshot = true))
         assertFalse(eligible(raw = true)); assertFalse(eligible(external = true))
     }
+    @Test fun bothScreenChoiceAccountsForTheBusierScreen() {
+        val size = 64
+        val pixels = IntArray(size * size) { i ->
+            val y = i / size
+            if (y < size / 3 || (i + y) % 2 == 0) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        }
+        val crop = wallpaperCrop(size, size, 1f)!!
+        val lock = wallpaperZone(pixels, size, size, crop, WallpaperTarget.Lock)!!
+        val home = wallpaperZone(pixels, size, size, crop, WallpaperTarget.Home)!!
+        val both = wallpaperZone(pixels, size, size, crop, WallpaperTarget.Both)!!
+        assertEquals(maxOf(lock.texture, home.texture), both.texture, .001f)
+        assertEquals((lock.luminance + home.luminance) / 2f, both.luminance, .001f)
+    }
 }

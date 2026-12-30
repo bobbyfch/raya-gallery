@@ -11,7 +11,9 @@ on:
         options:
           - "100"
           - "1000"
+          - "5000"
           - "10000"
+          - "25000"
           - "50000"
           - "100000"
       visual_smoke:
@@ -40,6 +42,7 @@ jobs:
         run: |
           python3 scripts/visual-gallery-smoke.py --self-test
           python3 scripts/visual-gallery-editor-audit.py --self-test
+          python3 scripts/test-gallery-benchmark-summary.py
       - name: Prepare SDK and emulator
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"

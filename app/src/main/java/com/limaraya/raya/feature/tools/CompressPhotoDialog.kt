@@ -87,6 +87,7 @@ fun CompressPhotoDialog(
     onSaved: () -> Unit = {},
     switchToVideo: (() -> Unit)? = null,
     items: List<MediaItem> = emptyList(),
+    switchToBatch: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,6 +184,10 @@ fun CompressPhotoDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (switchToVideo != null) MediaCompressionTypeSwitch(false, !running, switchToVideo)
+                if (switchToBatch != null) RayaSecondaryButton(
+                    label = t("Multiple photos", "Banyak foto"), onClick = switchToBatch,
+                    enabled = !running, modifier = Modifier.fillMaxWidth(),
+                )
                 if (before == null) {
                     Text(
                         when {

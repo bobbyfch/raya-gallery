@@ -14,6 +14,26 @@ internal data class EditorExportOptions(
     val keepCameraDate: Boolean,
 )
 
+internal enum class EditorExportProfile(val options: EditorExportOptions) {
+    Full(EditorExportOptions(EditorExportFormat.Jpeg, 0, 95, false)),
+    Share(EditorExportOptions(EditorExportFormat.Jpeg, 2048, 85, false)),
+    Small(EditorExportOptions(EditorExportFormat.Webp, 1280, 75, false)),
+}
+
+/** Versioned settings only; no photo references or metadata are stored. */
+internal fun encodeEditorExportProfile(options: EditorExportOptions): String =
+    listOf("1", options.format.name, options.maxEdge, options.quality, options.keepCameraDate).joinToString(":")
+
+internal fun decodeEditorExportProfile(encoded: String?): EditorExportOptions? {
+    val fields = encoded?.split(':') ?: return null
+    if (fields.size != 5 || fields[0] != "1") return null
+    val format = EditorExportFormat.entries.firstOrNull { it.name == fields[1] } ?: return null
+    val edge = fields[2].toIntOrNull()?.takeIf { it in listOf(0, 2048, 1280) } ?: return null
+    val quality = fields[3].toIntOrNull()?.takeIf { it in 40..100 && it % 5 == 0 } ?: return null
+    val keepDate = fields[4].toBooleanStrictOrNull() ?: return null
+    return EditorExportOptions(format, edge, quality, keepDate)
+}
+
 /** Downsample before rendering small copies, but retain source pixels needed by a crop. */
 internal fun editorExportDecodeEdge(state: EditorState, requestedEdge: Int, heapLimit: Int): Int {
     if (requestedEdge <= 0 || requestedEdge >= heapLimit) return heapLimit

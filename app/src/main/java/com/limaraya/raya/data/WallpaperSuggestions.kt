@@ -9,7 +9,7 @@ internal const val WALLPAPER_RESULT_LIMIT = 24
 internal const val WALLPAPER_PREVIEW_EDGE = 800
 internal const val WALLPAPER_EXPORT_EDGE = 2560
 
-internal enum class WallpaperTarget { Lock, Home }
+internal enum class WallpaperTarget { Lock, Home, Both }
 
 /** Only stable, ordinary stills from the supplied visible scope are suggested. */
 internal fun wallpaperSourceEligible(id: Long, key: String, added: Long, mime: String, trashed: Boolean,
@@ -69,6 +69,11 @@ internal fun wallpaperZone(pixels: IntArray, width: Int, height: Int, crop: Wall
     if (width <= 0 || height <= 0 || width.toLong() * height != pixels.size.toLong() ||
         crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0 ||
         crop.x.toLong() + crop.width > width || crop.y.toLong() + crop.height > height) return null
+    if (target == WallpaperTarget.Both) {
+        val lock = wallpaperZone(pixels, width, height, crop, WallpaperTarget.Lock) ?: return null
+        val home = wallpaperZone(pixels, width, height, crop, WallpaperTarget.Home) ?: return null
+        return WallpaperZone(maxOf(lock.texture, home.texture), (lock.luminance + home.luminance) / 2f)
+    }
     val from = if (target == WallpaperTarget.Lock) .08f else .12f
     val to = if (target == WallpaperTarget.Lock) .36f else .86f
     val x0 = (crop.x + crop.width * .12f).toInt().coerceIn(crop.x, crop.x + crop.width - 1)

@@ -5,6 +5,10 @@
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="file" path="vault/" />
+        <!-- User photo and all edit-session copies remain out of cloud backups. -->
+        <exclude domain="file" path="profile/avatar.jpg" />
+        <exclude domain="file" path="profile/avatar.jpg.bak" />
+        <exclude domain="file" path="profile/avatar.jpg.tmp" />
         <exclude domain="sharedpref" path="raya_vault.xml" />
         <exclude domain="sharedpref" path="raya_stack_covers.xml" />
         <exclude domain="sharedpref" path="raya_manual_photo_stacks.xml" />
@@ -12,6 +16,10 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="vault/" />
+        <!-- Keep the committed avatar for an explicit device migration,
+             but never restore an unfinished edit or rollback copy. -->
+        <exclude domain="file" path="profile/avatar.jpg.bak" />
+        <exclude domain="file" path="profile/avatar.jpg.tmp" />
         <exclude domain="sharedpref" path="raya_vault.xml" />
         <exclude domain="sharedpref" path="raya_stack_covers.xml" />
         <exclude domain="sharedpref" path="raya_manual_photo_stacks.xml" />

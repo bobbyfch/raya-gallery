@@ -3,6 +3,11 @@
      Keystore key must travel only through the explicit .rayavault export. -->
 <full-backup-content>
     <exclude domain="file" path="vault/" />
+    <!-- A selected avatar is a user photo; never place it (or an edit
+         session's temporary/rollback copy) in the Android 11 backup. -->
+    <exclude domain="file" path="profile/avatar.jpg" />
+    <exclude domain="file" path="profile/avatar.jpg.bak" />
+    <exclude domain="file" path="profile/avatar.jpg.tmp" />
     <exclude domain="sharedpref" path="raya_vault.xml" />
     <exclude domain="sharedpref" path="raya_stack_covers.xml" />
     <exclude domain="sharedpref" path="raya_manual_photo_stacks.xml" />

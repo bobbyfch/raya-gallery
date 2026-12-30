@@ -98,6 +98,7 @@ import com.limaraya.raya.feature.collections.ProfileDrawerButton
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.feature.collections.AutoCollectionsState
 import com.limaraya.raya.data.parseQuery
+import com.limaraya.raya.data.requiresSmartInsights
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.MediaGrid
@@ -125,7 +126,10 @@ private data class SearchVisibility(
     val archived: Set<String>,
     val hiddenBuckets: Set<Long>,
     val hideHidden: Boolean,
-)
+) {
+    fun includes(item: MediaItem): Boolean = !item.trashed && item.key !in archived &&
+        (!hideHidden || item.bucketId !in hiddenBuckets)
+}
 
 private data class SearchSource(
     val visibility: SearchVisibility,
@@ -170,9 +174,6 @@ fun SearchScreen(
     val selected by vm.selected.collectAsState()
     val itemMeta by vm.itemMeta.collectAsState()
     val smartVersion by AutoCollectionsState.smartVersion.collectAsState()
-    val insights by produceState<Map<String, SmartInsight>>(emptyMap(), items, smartVersion) {
-        value = SmartInsightsCache.snapshot(context, items.filterNot { it.trashed })
-    }
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
@@ -181,25 +182,59 @@ fun SearchScreen(
     var saveQuery by remember { mutableStateOf<String?>(null) }
     var collectionName by remember { mutableStateOf("") }
     var savedLabel by remember { mutableStateOf(false) }
+    val parsedQuery = remember(query) { parseQuery(query) }
+    val needsInsights = parsedQuery.valid && parsedQuery.requiresSmartInsights
+    val prepareInsights = showFilters || needsInsights
+    val insightRevision = remember(items, smartVersion) { Any() }
+    val preparedInsights by produceState<PresentationSnapshot<Map<String, SmartInsight>>?>(null, insightRevision, prepareInsights) {
+        if (!prepareInsights) {
+            if (value?.currentFor(insightRevision) == null) value = null
+            return@produceState
+        }
+        if (value?.currentFor(insightRevision) != null) return@produceState
+        // Passing the original library preserves the revision cache's identity.
+        // The cache itself filters trash; ordinary searches never touch it.
+        value = PresentationSnapshot(insightRevision, SmartInsightsCache.snapshot(context, items))
+    }
+    val currentInsights = preparedInsights?.currentFor(insightRevision)
+    val insights = currentInsights.orEmpty()
+    val insightsReady = !needsInsights || currentInsights != null
+    val resultInsights = if (needsInsights) insights else emptyMap()
     val templates = listOf(
         t("Recently added", "Baru disimpan") to t("recently added", "baru disimpan"),
         t("Recently changed", "Baru diubah") to t("recently changed", "baru diubah"),
         t("Downloads", "Unduhan") to t("downloads", "unduhan"),
         t("Recent screenshots", "Screenshot terbaru") to t("screenshot last 7 days", "screenshot 7 hari terakhir"),
+        t("Screen recordings", "Rekaman layar") to t("screen recordings", "rekaman layar"),
+        "RAW" to "RAW",
         t("Large videos", "Video besar") to t("video over 50 MB", "video di atas 50 MB"),
         t("4K videos", "Video 4K") to t("4K video", "video 4K"),
         "GIF" to "gif",
     )
-    val visibleTemplates by produceState<List<Pair<String, String>>>(emptyList(), items, prefs.archived, prefs.hiddenBuckets, prefs.settings.language) {
-        value = emptyList()
-        withContext(Dispatchers.Default) {
-            val visible = items.filter { !it.trashed && it.key !in prefs.archived && it.bucketId !in prefs.hiddenBuckets }
-            templates.filter { (_, expression) ->
-                val filters = parseQuery(expression)
-                visible.any { matchesSearchFilters(it, filters) }
+    val templateRevision = remember(items, prefs.archived, prefs.hiddenBuckets, prefs.settings.language) { Any() }
+    val preparedTemplates by produceState<PresentationSnapshot<List<Pair<String, String>>>?>(null, templateRevision) {
+        // One cancellable traversal, no full visibility copy and no repeated
+        // scans for suggestions already found. Keep suggestions private even
+        // when explicit searches are configured to show hidden items.
+        val visibleTemplates = withContext(Dispatchers.Default) {
+            val pending = templates.map { (_, expression) -> parseQuery(expression) }
+            val matches = BooleanArray(templates.size)
+            var remaining = pending.size
+            val worker = coroutineContext
+            for ((index, item) in items.withIndex()) {
+                if (index % 256 == 0) worker.ensureActive()
+                if (item.trashed || item.key in prefs.archived || item.bucketId in prefs.hiddenBuckets) continue
+                for (i in pending.indices) if (!matches[i] && matchesSearchFilters(item, pending[i])) {
+                    matches[i] = true
+                    remaining--
+                }
+                if (remaining == 0) break
             }
-        }.let { value = it }
+            templates.filterIndexed { index, _ -> matches[index] }
+        }
+        value = PresentationSnapshot(templateRevision, visibleTemplates)
     }
+    val visibleTemplates = preparedTemplates?.currentFor(templateRevision).orEmpty()
     var queryRevision by remember { mutableLongStateOf(0L) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     fun changeQuery(value: String) {
@@ -218,7 +253,9 @@ fun SearchScreen(
     val requestItems = items
     val requestMeta = itemMeta
     val requestRevision = queryRevision
-    val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy, insights) { Any() }
+    val requestSmartVersion = smartVersion
+    val queryInsightRevision = if (needsInsights) insightRevision else null
+    val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy, queryInsightRevision, insightsReady) { Any() }
     val latestGeneration by rememberUpdatedState(generation)
     val facetRevision = remember(requestItems, requestMeta, visibility, insights) { Any() }
     val preparedFacets by produceState<PresentationSnapshot<FacetOptions>?>(null, facetRevision, showFilters) {
@@ -231,13 +268,17 @@ fun SearchScreen(
             val tags = linkedSetOf<String>()
             val sources = linkedSetOf<SearchMediaSource>()
             val months = linkedSetOf<String>()
+            val cameras = linkedSetOf<String>()
             val formatPattern = Regex("[A-Z0-9]{2,8}")
             val worker = coroutineContext
             val sourceByFolder = HashMap<Pair<String, String>, SearchMediaSource>()
             for ((index, item) in requestItems.withIndex()) {
                 if (index % 256 == 0) worker.ensureActive()
-                if (item.trashed || item.key in visibility.archived ||
-                    (visibility.hideHidden && item.bucketId in visibility.hiddenBuckets)) continue
+                if (!visibility.includes(item)) continue
+                // Do not reveal a hidden/archived item's private camera label
+                // in the facet menu. Only labels belonging to current scope.
+                insights[item.key]?.camera?.takeIf { it.isNotBlank() && '"' !in it && it.none(Char::isISOControl) }
+                    ?.let(cameras::add)
                 item.formatExt.takeIf { it.matches(formatPattern) }?.let(formats::add)
                 requestMeta[item.key]?.tags?.filter { it.none { c -> c == '"' || c.isISOControl() } }?.let(tags::addAll)
                 // Screenshot can be filename-derived, so only cache non-screenshot rows by folder.
@@ -247,17 +288,16 @@ fun SearchScreen(
                     months.add(YearMonth.from(Instant.ofEpochMilli(item.sortTimeMs).atZone(zone)).toString())
                 }
             }
-            val cameras = insights.values.mapNotNull { it.camera }.distinct()
-                .sortedWith(String.CASE_INSENSITIVE_ORDER).take(20)
             PresentationSnapshot(facetRevision, FacetOptions(sources.sortedBy { it.ordinal }, formats.sorted().take(12),
-                tags.distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20), months.sortedDescending(), cameras))
+                tags.distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20), months.sortedDescending(),
+                cameras.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20)))
         }
     }
     val facets = preparedFacets?.currentFor(facetRevision)
     val activeFilters = remember(query) { hasSearchFilters(query) }
     val source = remember(visibility, requestItems, requestMeta) { SearchSource(visibility, requestItems, requestMeta) }
     val results = snapshot?.visibleFor(source).orEmpty()
-    val ready = snapshot?.currentFor(source, generation) != null && requestQuery.isNotBlank()
+    val ready = insightsReady && snapshot?.currentFor(source, generation) != null && requestQuery.isNotBlank()
 
     fun currentResults(): List<MediaItem>? {
         // Old selection callbacks can outlive a recomposition. Read the actual query
@@ -267,9 +307,10 @@ fun SearchScreen(
             vm.items.value !== requestItems || vm.itemMeta.value !== requestMeta ||
             livePrefs.archived != visibility.archived || livePrefs.hiddenBuckets != visibility.hiddenBuckets ||
             livePrefs.settings.hideHiddenFromSearch != visibility.hideHidden ||
-            livePrefs.settings.fuzzySearch != fuzzy
+            livePrefs.settings.fuzzySearch != fuzzy ||
+            (needsInsights && AutoCollectionsState.smartVersion.value != requestSmartVersion)
         ) return null
-        return snapshot?.currentFor(source, generation)
+        return if (insightsReady) snapshot?.currentFor(source, generation) else null
     }
 
     LaunchedEffect(generation) {
@@ -277,15 +318,15 @@ fun SearchScreen(
             snapshot = null
             return@LaunchedEffect
         }
+        // Don't publish an empty "final" result while the required metadata
+        // snapshot is still loading. Keep any old result non-actionable.
+        if (!insightsReady) return@LaunchedEffect
         delay(120)
         val matches = withContext(Dispatchers.Default) {
             val worker = coroutineContext
-            val pool = requestItems.filterIndexed { index, item ->
-                if (index % 256 == 0) worker.ensureActive()
-                !item.trashed && item.key !in visibility.archived &&
-                    (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
-            }
-            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() }, meta = requestMeta, insights = insights)
+            searchMedia(requestItems, requestQuery, fuzzy = fuzzy,
+                checkCancelled = { worker.ensureActive() }, meta = requestMeta,
+                insights = resultInsights, include = visibility::includes)
         }
         snapshot = SourcePresentationSnapshot(source, generation, matches)
     }
@@ -384,7 +425,7 @@ fun SearchScreen(
         onSelectionChange = onSelectionChange,
     )
 
-    LaunchedEffect(Unit) { AutoCollections.enqueueThrottled(context) }
+    LaunchedEffect(needsInsights) { if (needsInsights) AutoCollections.enqueueThrottled(context) }
     val keyboard = LocalSoftwareKeyboardController.current
     if (showFilters) SearchFilterPanel(
         draft = filterDraft,
@@ -464,7 +505,7 @@ fun SearchScreen(
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val parsedColors = remember(query) { parseQuery(query).colors }
+            val parsedColors = parsedQuery.colors
             PhotoColor.entries.forEach { color ->
                 RayaChoiceChip(
                     label = color.label,
@@ -727,6 +768,8 @@ private fun SearchFilterPanel(
                         Triple(SearchFilterChoice.Photos, t("Photos", "Foto"), t("photo", "foto")),
                         Triple(SearchFilterChoice.Videos, t("Videos", "Video"), "video"),
                         Triple(SearchFilterChoice.Screenshots, t("Screenshots", "Tangkapan layar"), "screenshot"),
+                        Triple(SearchFilterChoice.ScreenRecordings, t("Screen recordings", "Rekaman layar"), t("screen recordings", "rekaman layar")),
+                        Triple(SearchFilterChoice.Raw, "RAW", "RAW"),
                     ).forEach { (filter, label, term) ->
                         SearchFacetChip(label, filter.activeIn(draft)) { onDraftChange(filter.toggle(draft, term)) }
                     }

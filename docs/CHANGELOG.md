@@ -1,5 +1,15 @@
 # Raya Gallery
 
+## v1.1.0 — Unreleased candidate
+
+- 🔎 Search RAW, screen recordings and small spelling mistakes. Hidden media stays outside search suggestions.
+- 🖼️ Convert or compress several photos at once, save reusable export settings and set wallpaper for Home, Lock or Both.
+- 🔋 Background scans take breaks when the device is hot; progress alerts stay quiet until needed.
+- 🎞️ PiP shows the video, not the gallery controls. Brightness returns to normal when leaving the viewer.
+- 🧹 Clear preview cache without deleting photos, edits, collections or presets.
+
+Stable 1.0.4 stays available until the candidate is verified and publication approved.
+
 ## v1.0.4 — Glass navigation
 
 - 🌙 Liquid glass is back with a darker, readable night appearance.

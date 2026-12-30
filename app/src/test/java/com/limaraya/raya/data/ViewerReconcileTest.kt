@@ -1,5 +1,6 @@
 package com.limaraya.raya.data
 
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,18 @@ class ViewerReconcileTest {
     fun `external snapshot is untouched`() {
         val snapshot = listOf(Fake(-1), Fake(-2))
         assertEquals(snapshot, reconcile(snapshot, emptyList(), emptyList(), fromTrash = false))
+    }
+
+    @Test
+    fun `small snapshot follows live metadata with a 100k media library`() {
+        val live = (1L..100_000L).map { Fake(it) }
+        val external = Fake(-1)
+        val snapshot = listOf(Fake(99_999, "old.jpg"), external, Fake(100_001), Fake(1))
+        val result = reconcile(snapshot, live, listOf(Fake(100_001, trashed = true)), false)
+        assertSame(live[99_998], result[0])
+        assertSame(external, result[1])
+        assertSame(live[0], result[2])
+        assertSame(live, reconcile(live, live, emptyList(), false))
     }
 
     @Test

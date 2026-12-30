@@ -52,6 +52,8 @@ jobs:
           python3 scripts/check-crash-guards.py
           python3 scripts/check-settings-persistence.py
           python3 scripts/test-gallery-corpus.py
+          python3 scripts/test-gallery-benchmark-summary.py
+          python3 scripts/test-backup-privacy.py
           python3 scripts/visual-gallery-smoke.py --self-test --count 1000
           python3 scripts/visual-gallery-editor-audit.py --self-test --count 50000
           python3 scripts/test-apk-license.py

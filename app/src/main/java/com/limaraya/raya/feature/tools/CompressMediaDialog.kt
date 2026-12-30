@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.tools
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.data.SafeCopyQueue
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
 import android.net.Uri
@@ -76,10 +77,15 @@ import kotlinx.coroutines.launch
 
 /** One Tools tile, two media workflows. Viewer photo compression remains directly accessible. */
 @Composable
-internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}, items: List<MediaItem> = emptyList()) {
+internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}, items: List<MediaItem> = emptyList(),
+                                 operations: SafeCopyQueue? = null) {
     var video by rememberSaveable { mutableStateOf(false) }
-    if (video) CompressVideoDialog(onDismiss, onSaved, switchToPhoto = { video = false }, items = items)
-    else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true }, items = items)
+    val host = LocalRayaDocumentPicker.current
+    var batch by rememberSaveable { mutableStateOf(host?.reopenWaiting("batch-compress") == true) }
+    if (batch && operations != null) CompressBatchPhotoDialog(onDismiss, { batch = false }, items, operations)
+    else if (video) CompressVideoDialog(onDismiss, onSaved, switchToPhoto = { video = false }, items = items)
+    else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true }, items = items,
+        switchToBatch = if (operations != null) ({ batch = true }) else null)
 }
 
 @Composable

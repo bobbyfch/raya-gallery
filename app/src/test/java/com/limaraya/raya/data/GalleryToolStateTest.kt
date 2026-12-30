@@ -62,6 +62,17 @@ class GalleryToolStateTest {
         assertFalse(allowed(ai, false, null, true))
     }
 
+    @Test fun scanBudgetDefersThermalWorkWithoutBlockingExplicitModerateReview() {
+        val phase = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val allowed = { p: com.limaraya.raya.feature.collections.AutoScanPhase, visible: Boolean, demand: com.limaraya.raya.feature.collections.AutoScanPhase?, saver: Boolean, thermal: Int ->
+            com.limaraya.raya.feature.collections.scanAllowed(p, visible, demand, saver, thermal)
+        }
+        assertTrue(allowed(phase, false, null, false, 1))
+        assertFalse(allowed(phase, false, null, false, 2))
+        assertTrue(allowed(phase, true, phase, true, 2))
+        assertFalse(allowed(phase, true, phase, false, 3))
+    }
+
     @Test fun scanBudgetKeepsNewestReviewAndOnePermit() {
         val budget = com.limaraya.raya.feature.collections.AutoScanBudget
         val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai

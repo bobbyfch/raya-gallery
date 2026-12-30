@@ -3,10 +3,16 @@
 set -euo pipefail
 [[ "${RAYA_QA_DEVICE:-}" == disposable ]] || { echo 'Set RAYA_QA_DEVICE=disposable only on an isolated test device.' >&2; exit 2; }
 [[ -n "${ANDROID_SERIAL:-}" ]] || { echo 'Set ANDROID_SERIAL to the explicit QA device.' >&2; exit 2; }
-count="${1:?Expected synthetic PNG count (100, 1000, 10000, 50000 or 100000)}"
+count="${1:?Expected synthetic PNG count (100, 1000, 5000, 10000, 25000, 50000 or 100000)}"
 out="${2:?New output directory}"
-[[ "$count" =~ ^(100|1000|10000|50000|100000)$ ]] || exit 2
+[[ "$count" =~ ^(100|1000|5000|10000|25000|50000|100000)$ ]] || exit 2
 pkg=com.limaraya.raya
+# Keep current five-trial smoke workflow quick; use 20–50 for a device study.
+cold_trials="${RAYA_QA_COLD_TRIALS:-5}"
+hot_trials="${RAYA_QA_HOT_TRIALS:-0}"
+[[ "$cold_trials" =~ ^([5-9]|[1-4][0-9]|50)$ ]] || { echo 'RAYA_QA_COLD_TRIALS must be 5–50.' >&2; exit 2; }
+[[ "$hot_trials" =~ ^([0-9]|[1-4][0-9]|50)$ ]] || { echo 'RAYA_QA_HOT_TRIALS must be 0–50.' >&2; exit 2; }
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mkdir "$out"
 adb get-state >/dev/null
 adb shell pm path "$pkg" | grep -q 'package:'
@@ -32,12 +38,23 @@ elif [[ "$automation" != emulator || ! "$ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]]
   echo 'Automation is restricted to an explicit emulator serial.' >&2
   exit 2
 fi
-for attempt in 1 2 3 4 5; do
+for attempt in $(seq 1 "$cold_trials"); do
   # Process-cold only: no data clearing, no cache deletion, no ART changes.
   adb shell am force-stop "$pkg"
   adb shell am start -W -n "$activity" > "$out/cold-$attempt.txt"
   sleep 3
 done
+# Optional hot startup observations: Home retains the activity if Android
+# permits it. The summary accepts only explicit LaunchState HOT and keeps a
+# wrong/missing state as rejected evidence rather than relabeling it.
+if (( hot_trials > 0 )); then
+  for attempt in $(seq 1 "$hot_trials"); do
+    adb shell input keyevent KEYCODE_HOME
+    sleep 1
+    adb shell am start -W -n "$activity" > "$out/hot-$attempt.txt"
+    sleep 1
+  done
+fi
 if [[ "$automation" == manual ]]; then
   echo 'Confirm Moments has loaded and thumbnails are visible. Press Enter to reset frame counters.'
   read -r
@@ -99,4 +116,5 @@ fi
 adb shell dumpsys gfxinfo "$pkg" > "$out/gfx-after.txt"
 adb shell dumpsys gfxinfo "$pkg" framestats > "$out/framestats.txt"
 adb shell dumpsys meminfo "$pkg" > "$out/memory-after.txt"
-printf '%s\n' 'Done. Raw measurements only; cold launch timing is not time-to-full-display; gfxinfo is not a substitute for Macrobenchmark or Perfetto.'
+python3 "$script_dir/summarize-gallery-benchmark.py" "$out" > "$out/summary.json"
+printf '%s\n' 'Done. Raw observations and summary.json; TotalTime is not time-to-full-display, gfxinfo is not a substitute for Macrobenchmark or Perfetto.'

@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GalleryPerformanceTest {
+    @Test fun thermalAndLowBatteryReduceOptionalGridWork() {
+        assertFalse(galleryShouldConserve(false, 60, 100, false, 0))
+        assertFalse(galleryShouldConserve(false, -1, 0, false, -1))
+        assertTrue(galleryShouldConserve(false, 15, 100, false, 0))
+        assertFalse(galleryShouldConserve(false, 15, 100, true, 0))
+        assertFalse(galleryShouldConserve(false, 90, 100, true, 1))
+        for (level in 2..6) assertTrue(galleryShouldConserve(false, 90, 100, true, level))
+        assertTrue(galleryShouldConserve(true, 90, 100, true, 0))
+    }
     @Test fun adaptiveQualityUsesOneStableDecodeTierPerTile() {
         val auto = GalleryPreviewPolicy.resolve(GalleryPerformanceMode.Automatic, false, 512)
         assertEquals(512, auto.movingSize)

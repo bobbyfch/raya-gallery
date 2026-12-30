@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.collections
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
 import android.os.PowerManager
@@ -21,13 +21,11 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.limaraya.raya.MainActivity
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AiCollectionsCache
 import com.limaraya.raya.data.I18n
@@ -36,6 +34,9 @@ import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.ObservedAiLabel
 import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.RayaNotifications
+import com.limaraya.raya.data.QuickDestination
+import com.limaraya.raya.data.rayaPrivate
+import com.limaraya.raya.data.rayaNotificationOpenIntent
 import com.limaraya.raya.data.needsSmartScan
 import com.limaraya.raya.data.ScanWorkDeferredException
 import com.limaraya.raya.data.SmartInsight
@@ -68,8 +69,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Pengelompokan wajah dihapus 26 Des 2026 atas vonis perangkat Bobby:
  * pemindaian tidak bisa dimulai di POCO F6 dan fiturnya lebih banyak
  * bermasalah daripada membantu. Yang tersisa hanya Sumber AI, yang
- * membaca metadata lokal tanpa opt-in wajah. Worker tetap foreground
- * agar progres + jeda terlihat di bilah notifikasi, sheet boleh ditutup.
+ * membaca metadata lokal tanpa opt-in wajah. WorkManager memproses
+ * potongan terbatas dan hanya meminta notifikasi untuk tinjauan eksplisit.
  */
 internal enum class AutoScanPhase { Ai, Smart }
 internal enum class AutoScanStatus { Idle, Queued, Running, Complete, Failed }
@@ -77,8 +78,8 @@ internal enum class AutoScanStatus { Idle, Queued, Running, Complete, Failed }
 // One heavy scanner at a time. Gallery browsing owns the foreground;
 // only the review screen's current phase may scan there.
 internal fun scanAllowed(phase: AutoScanPhase, appVisible: Boolean,
-    demanded: AutoScanPhase?, powerSave: Boolean): Boolean =
-    if (appVisible) demanded == phase else !powerSave
+    demanded: AutoScanPhase?, powerSave: Boolean, thermalStatus: Int = 0): Boolean =
+    thermalStatus < 3 && if (appVisible) demanded == phase else !powerSave && thermalStatus < 2
 
 internal object AutoScanBudget {
     val permit = Mutex()
@@ -90,8 +91,8 @@ internal object AutoScanBudget {
         if (demand?.first === token) demand = null
     }
     fun reviewing(phase: AutoScanPhase): Boolean = reviewHostActive && demand?.second == phase
-    fun allows(phase: AutoScanPhase, powerSave: Boolean) =
-        scanAllowed(phase, appVisible, if (reviewHostActive) demand?.second else null, powerSave)
+    fun allows(phase: AutoScanPhase, powerSave: Boolean, thermalStatus: Int = 0) =
+        scanAllowed(phase, appVisible, if (reviewHostActive) demand?.second else null, powerSave, thermalStatus)
 }
 
 internal fun scanWorkName(phase: AutoScanPhase): String =
@@ -173,6 +174,21 @@ internal object AutoCollections {
     internal const val NOTIFICATION_ID = 7101
     internal const val DONE_NOTIFICATION_ID = 7102
     internal const val PAUSED_NOTIFICATION_ID = 7103
+    internal val progressTagPrefix = "scan-progress-${java.util.UUID.randomUUID()}-"
+
+    fun cleanInterruptedScanNotices(context: Context) {
+        runCatching {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            for (record in manager.activeNotifications) {
+                val tag = record.tag
+                if (record.id in listOf(NOTIFICATION_ID, NOTIFICATION_ID + 10) &&
+                    (record.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 &&
+                    (tag == null || (tag.startsWith("scan-progress-") && !tag.startsWith(progressTagPrefix)))) {
+                    manager.cancel(tag, record.id)
+                }
+            }
+        }
+    }
     private const val PAUSED_PREFS = "raya-auto-collections"
     private const val KEY_PAUSED = "paused"
 
@@ -224,8 +240,8 @@ internal object AutoCollections {
         // Kanal lama IMPORTANCE_LOW masuk seksi senyap dan tidak terlihat
         // di bilah/layar kunci sebagian OEM; kepentingan kanal tidak bisa
         // dinaikkan sesudah dibuat, jadi kanal baru + hapus yang lama.
-        runCatching { manager.deleteNotificationChannel("raya-auto-collections") }
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            runCatching { manager.deleteNotificationChannel("raya-auto-collections") }
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
@@ -236,6 +252,7 @@ internal object AutoCollections {
                         "Progress while Raya organizes collections on this device",
                         "Progres saat Raya merapikan koleksi di perangkat ini")
                     setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                     setSound(null, null)
                     enableVibration(false)
                 })
@@ -246,20 +263,16 @@ internal object AutoCollections {
     internal fun notifyPaused(context: Context) {
         if (!notificationGranted(context)) return
         ensureChannel(context)
-        val openIntent = PendingIntent.getActivity(
-            context, 2,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val openIntent = rayaNotificationOpenIntent(context, 7106, QuickDestination.Collections)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setRayaFlowerIcons(context)
+            .rayaPrivate(context, CHANNEL_ID)
             .setContentTitle(t("Automatic grouping paused", "Pengelompokan otomatis dijeda"))
             .setContentText(t(
                 "Automatic organizing will not run until you resume.",
                 "Perapian otomatis tidak jalan sampai kamu melanjutkan."))
             .setContentIntent(openIntent)
-            .setOngoing(true)
+            .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .addAction(0, t("Resume", "Lanjutkan"), actionPendingIntent(context, ACTION_RESUME, 7105))
@@ -277,16 +290,16 @@ internal object AutoCollections {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    @Volatile private var lastThrottledEnqueueMs: Long = 0
+    @Volatile private var lastThrottledEnqueueMs: Long = -15 * 60_000L
 
     /**
      * Pemicu pasif (aplikasi/tab dibuka) dibatasi 15 menit sekali agar
      * membuka tab Kamu berulang tidak memicu query MediaStore penuh
      * berulang di belakang layar. Pemicu eksplisit pengguna tidak dibatasi.
      */
-    fun enqueueThrottled(context: Context) {
+    @Synchronized fun enqueueThrottled(context: Context) {
         if (isPaused(context)) return
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         if (now - lastThrottledEnqueueMs < 15 * 60_000) return
         lastThrottledEnqueueMs = now
         enqueue(context)
@@ -370,13 +383,15 @@ internal object AutoCollections {
 /** Aksi Jeda/Lanjutkan dari notifikasi; eksplisit, tidak diekspor. */
 class AutoCollectionsActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != AutoCollections.ACTION_PAUSE && intent.action != AutoCollections.ACTION_RESUME) return
         val appContext = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 // Bahasa notifikasi mengikuti pilihan pengguna walau proses segar.
                 runCatching {
-                    I18n.mode = PrefsStore(appContext).prefs.first().settings.language
+                    withTimeoutOrNull(2_000L) { PrefsStore(appContext).prefs.first() }
+                        ?.let { I18n.mode = it.settings.language }
                 }
                 when (intent.action) {
                     AutoCollections.ACTION_PAUSE -> {
@@ -399,24 +414,24 @@ class AutoCollectionsWorker(
 
     private val phase: AutoScanPhase? get() = inputData.getString(AutoCollections.KEY_ONLY)
         ?.let { name -> AutoScanPhase.entries.firstOrNull { it.name == name } }
-    private var foregroundAttempted = false
-    private var foregroundStarted = false
+    private var progressNoticeShown = false
+    private var noticeRequested = false
+    private val progressTag get() = AutoCollections.progressTagPrefix + id
     private var lastNotificationMs = 0L
     private var sliceStartedMs = 0L
     private var lastProgressMs = 0L
     private var lastProgress: AutoScanProgress? = null
     private var lastPowerCheckMs = -1_000L
     private var powerSave = false
+    private var thermalStatus = 0
     private var backgroundScanRequested = false
     private var permitAcquired = false
-
-    override suspend fun getForegroundInfo(): ForegroundInfo =
-        foregroundInfo(AutoScanProgress(phase ?: AutoScanPhase.Ai, 0, 0))
 
     override suspend fun doWork(): Result {
         val context = applicationContext
         val only = phase
         val explicit = inputData.getBoolean(AutoCollections.KEY_EXPLICIT, false)
+        noticeRequested = explicit
         only?.let { AutoCollectionsState.start(it, id, AutoScanStatus.Queued) }
         return try {
             val prefs = PrefsStore(context).prefs.first()
@@ -458,7 +473,7 @@ class AutoCollectionsWorker(
             val result = if (only == AutoScanPhase.Ai) scanAi(context, visible) else scanSmart(context, visible)
             AutoCollectionsState.update(only, id,
                 if (result.more) AutoScanStatus.Queued else AutoScanStatus.Complete)
-            if (!result.more && result.didWork) notifyDone(context, only)
+            if (!result.more && result.didWork && progressNoticeShown) runCatching { notifyDone(context, only) }
             if (result.more) Result.retry() else Result.success()
         } catch (_: ScanWorkDeferredException) {
             only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Queued) }
@@ -473,6 +488,12 @@ class AutoCollectionsWorker(
             only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Failed) }
             Result.failure()
         } finally {
+            if (progressNoticeShown && only != null) {
+                runCatching {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(progressTag, notificationId(only))
+                }
+            }
             only?.let { AutoCollectionsState.finish(it, id) }
             if (permitAcquired) AutoScanBudget.permit.unlock()
         }
@@ -480,25 +501,27 @@ class AutoCollectionsWorker(
 
     private data class ScanResult(val didWork: Boolean, val more: Boolean = false)
 
-    // Stay within ordinary WorkManager's ten-minute window even if a
-    // foreground start is denied by an OEM or Android's quota policy.
+    // Ordinary, checkpointed work stays well below WorkManager's ten-minute
+    // window; automatic scans must not create a foreground service.
     private fun sliceExpired() = SystemClock.elapsedRealtime() - sliceStartedMs >= 240_000L
 
     private fun canContinue(phase: AutoScanPhase): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (now - lastPowerCheckMs >= 1_000L) {
-            powerSave = applicationContext.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+            val power = applicationContext.getSystemService(PowerManager::class.java)
+            powerSave = power?.isPowerSaveMode == true
+            thermalStatus = if (Build.VERSION.SDK_INT >= 29) power?.currentThermalStatus ?: 0 else 0
             lastPowerCheckMs = now
         }
         return !AutoCollectionsState.paused.value &&
             (backgroundScanRequested || AutoScanBudget.reviewing(phase)) &&
-            AutoScanBudget.allows(phase, powerSave)
+            AutoScanBudget.allows(phase, powerSave, thermalStatus)
     }
 
     private suspend fun pace(phase: AutoScanPhase, processed: Int) {
         // Yield CPU and storage bandwidth, especially during a requested
         // review in foreground. No busy polling of the UI thread.
-        if (AutoScanBudget.appVisible) delay(24L)
+        if (AutoScanBudget.appVisible) delay(if (powerSave || thermalStatus >= 2) 64L else 24L)
         else if (processed % 8 == 0) delay(12L)
         currentCoroutineContext().ensureActive()
         if (!canContinue(phase)) throw ScanWorkDeferredException()
@@ -511,26 +534,18 @@ class AutoCollectionsWorker(
         lastProgress = progress
         lastProgressMs = tick
         AutoCollectionsState.report(progress.phase, id, progress)
-        if (!foregroundAttempted) {
-            foregroundAttempted = true
-            try {
-                setForeground(foregroundInfo(progress))
-                foregroundStarted = true
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                // Permission denial or foreground restrictions do not
-                // prevent a short, checkpointed local scan.
+        noticeRequested = noticeRequested || AutoScanBudget.reviewing(progress.phase)
+        if (noticeRequested && tick - sliceStartedMs >= 3_000L &&
+            (totalChanged || tick - lastNotificationMs >= 1_000L || progress.processed == progress.total)) {
+            lastNotificationMs = tick
+            runCatching {
+                if (AutoCollections.notificationGranted(applicationContext)) {
+                    applicationContext.getSystemService(NotificationManager::class.java)?.let { manager ->
+                        manager.notify(progressTag, notificationId(progress.phase), progressNotification(progress))
+                        progressNoticeShown = true
+                    }
+                }
             }
-        }
-        val now = SystemClock.elapsedRealtime()
-        if (foregroundStarted && (totalChanged || now - lastNotificationMs >= 1_000L ||
-                progress.processed == progress.total)) {
-            val info = foregroundInfo(progress)
-            try {
-                applicationContext.getSystemService(NotificationManager::class.java)
-                    ?.notify(info.notificationId, info.notification)
-            } catch (_: Exception) { /* in-app progress remains available */ }
-            lastNotificationMs = now
         }
         currentCoroutineContext().ensureActive()
         try {
@@ -543,7 +558,7 @@ class AutoCollectionsWorker(
         catch (_: Exception) { /* the persistent cache is independent of UI progress */ }
     }
 
-    private fun foregroundInfo(progress: AutoScanProgress): ForegroundInfo {
+    private fun progressNotification(progress: AutoScanProgress): Notification {
         val context = applicationContext
         ensureChannel(context)
         val title = if (progress.phase == AutoScanPhase.Smart) {
@@ -555,14 +570,10 @@ class AutoCollectionsWorker(
         } else {
             t("Preparing…", "Menyiapkan…")
         }
-        val openIntent = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val openIntent = rayaNotificationOpenIntent(context, 7120 + progress.phase.ordinal, destination(progress.phase))
+        return NotificationCompat.Builder(context, CHANNEL_ID)
             .setRayaFlowerIcons(context)
+            .rayaPrivate(context, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(detail)
             .setContentIntent(openIntent)
@@ -580,15 +591,10 @@ class AutoCollectionsWorker(
                 AutoCollections.actionPendingIntent(context, AutoCollections.ACTION_PAUSE, 7104),
             )
             .build()
-        return if (Build.VERSION.SDK_INT >= 34) {
-            ForegroundInfo(
-                notificationId(progress.phase), notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        } else {
-            ForegroundInfo(notificationId(progress.phase), notification)
-        }
     }
+
+    private fun destination(phase: AutoScanPhase) =
+        if (phase == AutoScanPhase.Ai) QuickDestination.Collections else QuickDestination.Tools
 
     private fun notificationId(phase: AutoScanPhase) =
         if (phase == AutoScanPhase.Ai) NOTIFICATION_ID else NOTIFICATION_ID + 10
@@ -596,14 +602,11 @@ class AutoCollectionsWorker(
     private fun notifyDone(context: Context, phase: AutoScanPhase) {
         if (!AutoCollections.notificationGranted(context)) return
         ensureChannel(context)
-        val openIntent = PendingIntent.getActivity(
-            context, 1,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val openIntent = rayaNotificationOpenIntent(context, 7120 + phase.ordinal, destination(phase))
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setRayaFlowerIcons(context)
+            .rayaPrivate(context, CHANNEL_ID)
+            .setTimeoutAfter(12 * 60 * 60_000L)
             .setContentTitle(if (phase == AutoScanPhase.Ai)
                 t("AI scan finished", "Pindai Sumber AI selesai")
                 else t("Cleanup scan finished", "Pindai Bersih-bersih selesai"))

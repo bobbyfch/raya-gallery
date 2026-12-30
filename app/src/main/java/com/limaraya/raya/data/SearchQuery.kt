@@ -15,6 +15,8 @@ data class ParsedQuery(
     val onlyPhoto: Boolean = false,
     val onlyScreenshot: Boolean = false,
     val onlyGif: Boolean = false,
+    val onlyRaw: Boolean = false,
+    val onlyScreenRecording: Boolean = false,
     val fromMs: Long? = null,
     val toMs: Long? = null,
     val minSize: Long? = null,
@@ -55,6 +57,8 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
     Photos("photo", "photos", "picture", "pictures", "foto", "gambar"),
     Videos("video", "videos", "film"),
     Screenshots("screenshot", "screenshots", "ss", "tangkapan layar"),
+    ScreenRecordings("screen recording", "screen recordings", "screenrecording", "rekaman layar"),
+    Raw("raw"),
     Recent("last 7 days", "7 hari terakhir", "this week", "minggu ini"),
     Large(">50mb", ">=50mb", "50mb", "over 50 MB", "di atas 50 MB"),
     FourK("res:4k", "4k"),
@@ -77,13 +81,13 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
             .filter { it.isNotEmpty() }.joinToString(" ")
         if (tokens.containsMatchIn(edited)) return finish(removeFrom(edited))
         when (this) {
-            Photos, Videos, Screenshots -> {
-                for (choice in listOf(Photos, Videos, Screenshots)) edited = choice.removeFrom(edited)
-                if (this != Videos) edited = FourK.removeFrom(edited)
+            Photos, Videos, Screenshots, ScreenRecordings, Raw -> {
+                for (choice in listOf(Photos, Videos, Screenshots, ScreenRecordings, Raw)) edited = choice.removeFrom(edited)
+                if (this != Videos && this != ScreenRecordings) edited = FourK.removeFrom(edited)
                 edited = Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE).replace(edited, " ")
             }
             FourK -> {
-                edited = Photos.removeFrom(Screenshots.removeFrom(edited))
+                edited = Raw.removeFrom(Photos.removeFrom(Screenshots.removeFrom(edited)))
                 edited = Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE).replace(edited, " ")
             }
             Recent -> {
@@ -122,6 +126,27 @@ internal fun searchMediaSource(item: MediaItem): SearchMediaSource {
         }
     }
 }
+
+/** Folder/name evidence only; never infer that a video is a screen recording
+ * from resolution or content. Handles common Android stock, Xiaomi and
+ * Samsung conventions without a decoder or filesystem access. */
+internal fun isLikelyScreenRecording(isVideo: Boolean, relativePath: String, bucket: String, name: String): Boolean {
+    if (!isVideo) return false
+    fun isFolder(value: String): Boolean = value.trim().lowercase(java.util.Locale.ROOT)
+        .filterNot { it == ' ' || it == '-' || it == '_' } in screenRecordingFolders
+    if (isFolder(bucket) || relativePath.split('/').any(::isFolder)) return true
+    return screenRecordingFilename.containsMatchIn(name.substringBeforeLast('.'))
+}
+
+private val screenRecordingFolders = setOf("screenrecord", "screenrecords", "screenrecording", "screenrecordings", "screenrecorder")
+private val screenRecordingFilename = Regex(
+    """^screen[ _-]?(?:recordings?|records?|recorder)(?:[ _-]|[0-9]|$)""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Only these facets need the potentially large persisted smart snapshot. */
+internal val ParsedQuery.requiresSmartInsights: Boolean
+    get() = colors.isNotEmpty() || camera != null || hasLocation != null || hdr != null || blurry
 
 private val facetRegex = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match|color|camera|location|orientation|ratio|time|hdr|duration|quality):("[^"]*"|[^\s]+)""",
     RegexOption.IGNORE_CASE)
@@ -435,6 +460,14 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
         .replace(Regex("""\bvideos\b"""), "video")
         .replace(Regex("""\b(?:screenshots|tangkapan layar)\b"""), "screenshot")
     // Jenis media.
+    if (SearchFilterChoice.ScreenRecordings.activeIn(q)) {
+        result = result.copy(onlyScreenRecording = true)
+        q = SearchFilterChoice.ScreenRecordings.removeFrom(q)
+    }
+    if (SearchFilterChoice.Raw.activeIn(q)) {
+        result = result.copy(onlyRaw = true)
+        q = SearchFilterChoice.Raw.removeFrom(q)
+    }
     if (" screenshot " in q || " ss " in q) {
         result = result.copy(onlyScreenshot = true)
         q = q.replace(" screenshot ", " ").replace(" ss ", " ")
@@ -486,7 +519,47 @@ private fun fuzzyScoreLowercase(t: String, s: String): Int {
             ti++
         }
     }
-    return if (ti == t.length) score else -1
+    if (ti == t.length) return score
+    // A wrong/extra/missing letter or adjacent transposition should not make
+    // a longer filename search fail. Only compare whole letter-words; skip
+    // numbers, extensions and short terms to avoid broad false positives.
+    return if (t.length in 4..48 && t.all(Char::isLetter) && hasSingleWordTypo(t, s)) 34 else -1
+}
+
+/** Linear, bounded one-edit check; no word list or Levenshtein matrix. */
+private fun hasSingleWordTypo(term: String, field: String): Boolean {
+    var start = 0
+    while (start < field.length) {
+        if (!field[start].isLetter()) { start++; continue }
+        var end = start + 1
+        while (end < field.length && field[end].isLetter()) end++
+        if (kotlin.math.abs(end - start - term.length) <= 1 && oneWordEdit(term, field, start, end)) return true
+        start = end
+    }
+    return false
+}
+
+private fun oneWordEdit(term: String, field: String, start: Int, end: Int): Boolean {
+    val wordLength = end - start
+    val delta = wordLength - term.length
+    var i = 0
+    var j = start
+    while (i < term.length && j < end && term[i] == field[j]) { i++; j++ }
+    if (i == term.length || j == end) return term.length - i + end - j <= 1
+    // First mismatch: substitution, deletion/insertion, or adjacent swap.
+    if (delta == 0 && i + 1 < term.length && j + 1 < end &&
+        term[i] == field[j + 1] && term[i + 1] == field[j]) {
+        i += 2; j += 2
+    } else when (delta) {
+        0 -> { i++; j++ }
+        1 -> j++
+        -1 -> i++
+        else -> return false
+    }
+    while (i < term.length && j < end) {
+        if (term[i++] != field[j++]) return false
+    }
+    return i == term.length && j == end
 }
 
 /** Manual context facets do not use MediaStore dates, GPS, or recognition. */
@@ -510,14 +583,21 @@ internal fun matchesSearchFilters(
     item: MediaItem, parsed: ParsedQuery, meta: ItemMeta? = null,
     insight: SmartInsight? = null,
 ): Boolean =
-    parsed.valid && matchesAnnotationFilters(parsed, meta?.forMedia(item)) &&
+    matchesSearchFiltersPrepared(item, parsed, meta?.forMedia(item), insight)
+
+private fun matchesSearchFiltersPrepared(
+    item: MediaItem, parsed: ParsedQuery, meta: ItemMeta?, insight: SmartInsight?,
+): Boolean =
+    parsed.valid && matchesAnnotationFilters(parsed, meta) &&
         (parsed.source == null || searchMediaSource(item) == parsed.source) &&
         parsed.requiredTags.all { required -> meta?.tags?.any { it.equals(required, true) } == true } &&
         parsed.ratings.all { check -> ratingMatches(meta?.rating ?: 0, check) } &&
         (!parsed.onlyVideo || item.isVideo) &&
         (!parsed.onlyPhoto || !item.isVideo) &&
-        (!parsed.onlyScreenshot || item.isScreenshot) &&
+        (!parsed.onlyScreenshot || !item.isVideo && item.isScreenshot) &&
         (!parsed.onlyGif || item.isGif) &&
+        (!parsed.onlyRaw || item.rawFormat != null) &&
+        (!parsed.onlyScreenRecording || isLikelyScreenRecording(item.isVideo, item.relativePath, item.bucketName, item.name)) &&
         (parsed.extensions.isEmpty() || item.formatExt.lowercase() in parsed.extensions) &&
         (!parsed.only4k || videoQuality(item.isVideo, item.width, item.height)?.is4kOrGreater == true) &&
         (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
@@ -529,7 +609,9 @@ internal fun matchesSearchFilters(
         matchesSmartFilters(item, parsed, insight)
 
 internal fun matchesSmartFilters(item: MediaItem, parsed: ParsedQuery, insight: SmartInsight?): Boolean {
-    if (parsed.colors.isNotEmpty() && insight?.colors?.containsAll(parsed.colors) != true) return false
+    if (parsed.colors.isNotEmpty() && (insight == null || parsed.colors.any {
+        insight.colorMask and (1 shl it.ordinal) == 0
+    })) return false
     parsed.camera?.let { wanted ->
         val camera = insight?.camera
         val ok = when (wanted) {
@@ -566,17 +648,24 @@ fun searchMedia(
     items: List<MediaItem>, raw: String, fuzzy: Boolean = true, checkCancelled: () -> Unit = {},
     meta: Map<String, ItemMeta> = emptyMap(),
     insights: Map<String, SmartInsight> = emptyMap(),
+    include: (MediaItem) -> Boolean = { true },
 ): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
     if (!parsed.valid) return emptyList()
+    val needMeta = parsed.terms.isNotEmpty() || parsed.requiredTags.isNotEmpty() || parsed.requiredPeople.isNotEmpty() ||
+        parsed.ratings.isNotEmpty() || parsed.requiredPlace != null || parsed.estimatedCapture != null
+    val needInsight = parsed.requiresSmartInsights
     if (parsed.terms.isEmpty()) {
         val filtered = ArrayList<MediaItem>()
         var descending = true
         var previous = Long.MAX_VALUE
         for ((index, item) in items.withIndex()) {
             if (index % 256 == 0) checkCancelled()
-            if (!matchesSearchFilters(item, parsed, meta[item.key], insights[item.key])) continue
+            if (!include(item)) continue
+            val metadata = if (needMeta) meta[item.key]?.forMedia(item) else null
+            val insight = if (needInsight) insights[item.key] else null
+            if (!matchesSearchFiltersPrepared(item, parsed, metadata, insight)) continue
             if (item.sortTimeMs > previous) descending = false
             previous = item.sortTimeMs
             filtered.add(item)
@@ -590,8 +679,10 @@ fun searchMedia(
     val scored = ArrayList<Pair<MediaItem, Int>>()
     itemLoop@ for ((index, item) in items.withIndex()) {
         if (index % 256 == 0) checkCancelled()
-        val metadata = meta[item.key]?.forMedia(item)
-        if (!matchesSearchFilters(item, parsed, metadata, insights[item.key])) continue
+        if (!include(item)) continue
+        val metadata = if (needMeta) meta[item.key]?.forMedia(item) else null
+        val insight = if (needInsight) insights[item.key] else null
+        if (!matchesSearchFiltersPrepared(item, parsed, metadata, insight)) continue
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
         // Don't allocate normalized tag/caption lists unless a query actually needs them.

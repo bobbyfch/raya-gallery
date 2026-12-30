@@ -11,6 +11,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,10 +26,10 @@ import com.limaraya.raya.R
  * mengaturnya sendiri di pengaturan sistem:
  * - Koleksi otomatis (AutoCollections, kanal v2 yang sudah ada)
  * - Pembaruan: sekali per versi, senyap
- * - Operasi berkas: salin/pindah lama yang bisa ditinggal, dengan ambang
+ * - Operasi berkas: salin/pindah dan batch edit lama yang bisa ditinggal, dengan ambang
  *   anti-spam agar operasi kecil/cepat tidak pernah memunculkan notifikasi.
  *
- * Yang sengaja TIDAK dinotifikasi: edit/ekspor selesai, hapus, cadangan,
+ * Yang sengaja TIDAK dinotifikasi: edit/ekspor tunggal selesai, hapus, cadangan,
  * pairing, sampah, kenangan harian. Alasannya di docs/SETTINGS-AUDIT.md.
  */
 /**
@@ -75,11 +79,43 @@ private fun flowerLargeIcon(context: Context, accent: Int): Bitmap? {
     return bitmap
 }
 
+/** Hide file counts and operation names from restricted lock screens. */
+internal fun NotificationCompat.Builder.rayaPrivate(
+    context: Context, channelId: String,
+): NotificationCompat.Builder = setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    .setPublicVersion(NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(R.drawable.ic_raya_notification)
+        .setContentTitle("Raya Gallery")
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .build())
+
+/** Always use an explicit immutable intent; a shortcut conveys no media access. */
+internal fun rayaNotificationOpenIntent(
+    context: Context, requestCode: Int, destination: QuickDestination? = null,
+): PendingIntent = PendingIntent.getActivity(
+    context, requestCode,
+    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).apply {
+        if (destination != null) {
+            action = QUICK_TAB_ACTION
+            putExtra(QUICK_TAB_EXTRA, destination.wireId)
+        }
+    },
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)
+
+internal enum class FileNoticeKind { Copy, Move, PasteTone, PhotoConvert }
+
 internal object RayaNotifications {
     const val UPDATE_CHANNEL_ID = "raya-updates"
     const val FILE_CHANNEL_ID = "raya-file-operations"
     private const val UPDATE_NOTIFICATION_ID = 7301
-    private const val FILE_NOTIFICATION_ID = 7302
+    internal const val FILE_NOTIFICATION_ID = 7302
+    private const val FILE_TAG_PREFIX = "file-operation-"
+    private const val COPY_QUEUE_TAG_PREFIX = "copy-queue-"
+    private val processTag = java.util.UUID.randomUUID().toString()
+    private val processFilePrefix = "$FILE_TAG_PREFIX$processTag-"
+    private val processQueuePrefix = "$COPY_QUEUE_TAG_PREFIX$processTag-"
     private const val PREFS = "raya_notifications"
     private const val KEY_NOTIFIED_UPDATE = "notified_update"
 
@@ -113,6 +149,7 @@ internal object RayaNotifications {
                 NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT)
                     .apply {
                         this.description = description
+                        lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
                         setShowBadge(false)
                         setSound(null, null)
                         enableVibration(false)
@@ -130,17 +167,9 @@ internal object RayaNotifications {
     fun ensureFileChannel(context: Context) = ensureChannel(
         context, FILE_CHANNEL_ID,
         t("File operations", "Operasi berkas"),
-        t("Progress for long copy and move operations",
-            "Progres operasi salin dan pindah yang lama"),
+        t("Progress for long file transfers and batch edits",
+            "Progres transfer berkas dan edit banyak foto"),
     )
-
-    private fun openIntent(context: Context, requestCode: Int): PendingIntent =
-        PendingIntent.getActivity(
-            context, requestCode,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
     /**
      * Kabar pembaruan tersedia, sekali per versi (dedupe persisten).
@@ -156,9 +185,10 @@ internal object RayaNotifications {
         if (!channelEnabled(context, UPDATE_CHANNEL_ID)) return false
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
             .setRayaFlowerIcons(context)
+            .rayaPrivate(context, UPDATE_CHANNEL_ID)
             .setContentTitle(t("Raya update available", "Pembaruan Raya tersedia"))
             .setContentText(release.title.ifBlank { release.tag })
-            .setContentIntent(openIntent(context, 7303))
+            .setContentIntent(rayaNotificationOpenIntent(context, 7303))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -179,111 +209,218 @@ internal object RayaNotifications {
      * operasi berjalan persis seperti sebelumnya.
      */
     internal class FileOperationSession(
-        private val context: Context,
-        private val move: Boolean,
+        context: Context,
+        move: Boolean,
         private val onStopRequest: (() -> Unit)?,
+        private val kind: FileNoticeKind = if (move) FileNoticeKind.Move else FileNoticeKind.Copy,
+        tagOverride: String? = null,
     ) {
-        private val startedAtMs = System.currentTimeMillis()
+        private val app = context.applicationContext
+        private val handler = Handler(Looper.getMainLooper())
+        private val startedAtMs = SystemClock.elapsedRealtime()
         private var shown = false
-        private var lastNotifyMs = 0L
+        private var closed = false
+        private var lastAttemptMs = -1L
         private var lastPercent = -1
+        private var currentProcessed = 0
+        private var currentTotal = 0
+        private var thresholdScheduled = false
         private val token = nextToken()
-        // PendingIntent identity includes requestCode, not extras. Distinct
-        // sessions must not replace another operation's Stop action.
-        private val notificationTag = "file-operation-$token"
-        private val stopRequestCode = token.toInt()
+        private val notificationTag = tagOverride ?: "$processFilePrefix$token"
+        private var stopIntent: PendingIntent? = null
+        private val destination = if (kind == FileNoticeKind.Copy || kind == FileNoticeKind.Move) {
+            QuickDestination.Albums
+        } else QuickDestination.Tools
+        // Event-driven threshold, not a polling timer. One slow file must
+        // still expose progress and Stop before the file finishes.
+        private val threshold = Runnable {
+            synchronized(this) {
+                if (!closed) runCatching { maybeNotifyProgress() }
+            }
+        }
 
         init {
             if (onStopRequest != null) synchronized(stopCallbacks) { stopCallbacks[token] = onStopRequest }
         }
 
-        fun onProgress(processed: Int, total: Int) {
-            if (!channelEnabled(context, FILE_CHANNEL_ID) || total <= 0) return
-            val now = System.currentTimeMillis()
-            val elapsed = now - startedAtMs
-            if (!shown) {
-                if (!fileOperationShouldShow(total, elapsed)) return
-                shown = true
-                ensureFileChannel(context)
+        @Synchronized fun onProgress(processed: Int, total: Int) {
+            if (closed || total <= 0) return
+            currentTotal = total
+            currentProcessed = processed.coerceIn(0, total)
+            val elapsed = SystemClock.elapsedRealtime() - startedAtMs
+            if (!thresholdScheduled && !fileOperationShouldShow(total, elapsed)) {
+                thresholdScheduled = true
+                handler.postDelayed(threshold, (fileOperationThresholdMs(total) - elapsed).coerceAtLeast(0L))
             }
-            val percent = processed * 100 / total
-            if (!fileOperationShouldNotify(now - lastNotifyMs, percent, lastPercent)) return
-            lastNotifyMs = now
-            lastPercent = percent
-            val title = if (move) t("Moving files", "Memindahkan berkas")
-                else t("Copying files", "Menyalin berkas")
-            val builder = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setRayaFlowerIcons(context)
+            runCatching { maybeNotifyProgress() }
+        }
+
+        private fun maybeNotifyProgress() {
+            val total = currentTotal
+            if (closed || total <= 0) return
+            val now = SystemClock.elapsedRealtime()
+            if (!fileOperationShouldShow(total, now - startedAtMs)) return
+            val percent = (currentProcessed.toLong() * 100 / total).toInt()
+            // Check the local gate first, avoiding binder calls for every file.
+            if (lastAttemptMs >= 0 && now - lastAttemptMs < 500L) return
+            if (shown && !fileOperationShouldNotify(now - lastAttemptMs, percent, lastPercent)) return
+            lastAttemptMs = now
+            if (!channelEnabled(app, FILE_CHANNEL_ID)) return
+            if (!shown) ensureFileChannel(app)
+            val title = when (kind) {
+                FileNoticeKind.Move -> t("Moving files", "Memindahkan berkas")
+                FileNoticeKind.Copy -> t("Copying files", "Menyalin berkas")
+                FileNoticeKind.PasteTone -> t("Editing photos", "Mengedit foto")
+                FileNoticeKind.PhotoConvert -> t("Converting photos", "Mengonversi foto")
+            }
+            val builder = NotificationCompat.Builder(app, FILE_CHANNEL_ID)
+                .setRayaFlowerIcons(app)
+                .rayaPrivate(app, FILE_CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(t(
-                    "$processed of $total files",
-                    "$processed dari $total berkas"))
-                .setProgress(total, processed.coerceIn(0, total), false)
-                .setContentIntent(openIntent(context, 7304))
+                    "$currentProcessed of $total files",
+                    "$currentProcessed dari $total berkas"))
+                .setProgress(total, currentProcessed, false)
+                .setContentIntent(rayaNotificationOpenIntent(app, 7304 + destination.ordinal, destination))
                 .setOngoing(true)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
             if (onStopRequest != null) {
-                builder.addAction(
-                    0, t("Stop", "Berhenti"),
-                    PendingIntent.getBroadcast(
-                        context, stopRequestCode,
-                        Intent(context, FileOperationActionReceiver::class.java)
-                            .setAction(ACTION_STOP_FILE_OPERATION)
-                            .putExtra(EXTRA_TOKEN, token),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                )
+                val action = stopIntent ?: PendingIntent.getBroadcast(
+                    app, token.toInt(),
+                    Intent(app, FileOperationActionReceiver::class.java)
+                        .setAction(ACTION_STOP_FILE_OPERATION)
+                        // Data participates in PendingIntent identity; extras do not.
+                        .setData(Uri.parse("raya://file-operation/$processTag/$token"))
+                        .putExtra(EXTRA_TOKEN, token),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ).also { stopIntent = it }
+                builder.addAction(0, t("Stop", "Berhenti"), action)
             }
-            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, builder.build()) }
+            if (runCatching {
+                    val notifications = manager(app) ?: return@runCatching false
+                    notifications.notify(notificationTag, FILE_NOTIFICATION_ID, builder.build())
+                    true
+                }.getOrDefault(false)) {
+                shown = true
+                lastPercent = percent
+            }
+        }
+
+        private fun closeOnce(): Boolean {
+            if (closed) return false
+            closed = true
+            handler.removeCallbacks(threshold)
+            synchronized(stopCallbacks) { stopCallbacks.remove(token) }
+            runCatching { stopIntent?.cancel() }
+            stopIntent = null
+            if (shown && !runCatching { channelEnabled(app, FILE_CHANNEL_ID) }.getOrDefault(false)) {
+                // Android permission may be revoked while processing; do not
+                // leave an old actionable progress notification behind.
+                runCatching { manager(app)?.cancel(notificationTag, FILE_NOTIFICATION_ID) }
+                return false
+            }
+            return shown
+        }
+
+        private fun publishTerminal(title: String, detail: String) {
+            runCatching {
+                val notification = NotificationCompat.Builder(app, FILE_CHANNEL_ID)
+                .setRayaFlowerIcons(app)
+                .rayaPrivate(app, FILE_CHANNEL_ID)
+                .setContentTitle(title)
+                .setContentText(detail)
+                .setContentIntent(rayaNotificationOpenIntent(app, 7304 + destination.ordinal, destination))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setTimeoutAfter(12L * 60 * 60_000)
+                .build()
+                manager(app)?.notify(notificationTag, FILE_NOTIFICATION_ID, notification)
+            }.onFailure { runCatching { manager(app)?.cancel(notificationTag, FILE_NOTIFICATION_ID) } }
         }
 
         /** Hasil akhir jujur; hanya tampil bila progresnya pernah tampil. */
-        fun finish(succeeded: Int, failed: Int, skipped: Int, total: Int, stopped: Boolean) {
-            synchronized(stopCallbacks) { stopCallbacks.remove(token) }
-            if (!shown || !channelEnabled(context, FILE_CHANNEL_ID)) return
+        @Synchronized fun finish(succeeded: Int, failed: Int, skipped: Int, total: Int, stopped: Boolean) {
+            if (!closeOnce()) return
             val title = when {
                 stopped -> t("File operation stopped", "Operasi berkas berhenti")
                 failed > 0 -> t("Finished with problems", "Selesai dengan masalah")
-                else -> if (move) t("Move finished", "Pindah selesai")
-                    else t("Copy finished", "Salin selesai")
+                kind == FileNoticeKind.Move -> t("Move finished", "Pindah selesai")
+                kind == FileNoticeKind.Copy -> t("Copy finished", "Salin selesai")
+                else -> t("Photos saved", "Foto tersimpan")
             }
-            val parts = mutableListOf(
-                t("$succeeded of $total done", "$succeeded dari $total selesai"))
+            val parts = mutableListOf(t("$succeeded of $total done", "$succeeded dari $total selesai"))
             if (failed > 0) parts += t("$failed failed", "$failed gagal")
             if (skipped > 0) parts += t("$skipped skipped", "$skipped dilewati")
-            if (stopped) parts += t(
-                "stopped before finishing", "berhenti sebelum selesai")
-            val notification = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setRayaFlowerIcons(context)
-                .setContentTitle(title)
-                .setContentText(parts.joinToString(" · "))
-                .setContentIntent(openIntent(context, 7304))
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .build()
-            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, notification) }
+            if (stopped) parts += t("stopped before finishing", "berhenti sebelum selesai")
+            publishTerminal(title, parts.joinToString(" · "))
         }
 
-        /** Terputus (kunci/dispose): bukan sukses, sebut berhenti. */
-        fun interrupted(processed: Int, total: Int) {
-            synchronized(stopCallbacks) { stopCallbacks.remove(token) }
-            if (!shown || !channelEnabled(context, FILE_CHANNEL_ID)) return
-            val notification = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setRayaFlowerIcons(context)
-                .setContentTitle(t("File operation stopped", "Operasi berkas berhenti"))
-                .setContentText(t(
-                    "$processed of $total checked before it stopped. Details are in Raya.",
-                    "$processed dari $total diperiksa sebelum berhenti. Rinciannya ada di Raya."))
-                .setContentIntent(openIntent(context, 7304))
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .build()
-            runCatching { manager(context)?.notify(notificationTag, FILE_NOTIFICATION_ID, notification) }
+        /** Terputus (kunci/dispose): bukan sukses; hasil yang belum pasti tidak diulang. */
+        @Synchronized fun interrupted(processed: Int, total: Int) {
+            if (!closeOnce()) return
+            publishTerminal(
+                t("File operation stopped", "Operasi berkas berhenti"),
+                t("$processed of $total checked before it stopped. Check saved files in Raya.",
+                    "$processed dari $total diperiksa sebelum berhenti. Cek berkas tersimpan di Raya."),
+            )
         }
     }
+
+    /** Clear old ongoing notifications from an interrupted, in-memory job. */
+    fun cleanInterruptedFileNotices(context: Context) {
+        val notifications = manager(context) ?: return
+        runCatching {
+            notifications.activeNotifications.forEach { record ->
+                val tag = record.tag ?: return@forEach
+                if (record.id == FILE_NOTIFICATION_ID &&
+                    (record.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0 &&
+                    isStaleProgressTag(tag, processFilePrefix, processQueuePrefix)) {
+                    notifications.cancel(tag, FILE_NOTIFICATION_ID)
+                }
+            }
+        }
+    }
+
+    /** Batch copies reopen Tools, where the in-process queue has real receipts. */
+    fun copyNotificationFactory(context: Context): CopyJobNoticeFactory =
+        object : CopyJobNoticeFactory {
+            private val app = context.applicationContext
+            // The process nonce plus queue instance prevents ID collisions on
+            // activity recreation. Resuming replaces only its own old notice.
+            private val queueNonce = java.util.UUID.randomUUID().toString()
+            private fun tag(id: Long) = "$processQueuePrefix$queueNonce-$id"
+            override fun begin(progress: CopyJobProgress, stop: () -> Unit): CopyJobNotice {
+                dismiss(progress.id)
+                val session = FileOperationSession(
+                    app, move = false, onStopRequest = stop,
+                    kind = when (progress.operation) {
+                        CopyOperation.PasteTone -> FileNoticeKind.PasteTone
+                        CopyOperation.PhotoConvert -> FileNoticeKind.PhotoConvert
+                    },
+                    tagOverride = tag(progress.id),
+                )
+                session.onProgress(progress.processed, progress.total)
+                return object : CopyJobNotice {
+                    override fun update(progress: CopyJobProgress) {
+                        session.onProgress(progress.processed, progress.total)
+                    }
+                    override fun close(progress: CopyJobProgress) {
+                        if (progress.phase == CopyJobPhase.Interrupted || progress.phase == CopyJobPhase.AccessRevoked) {
+                            session.interrupted(progress.processed, progress.total)
+                        } else {
+                            session.finish(progress.saved, progress.failed, 0, progress.total,
+                                stopped = progress.phase != CopyJobPhase.Finished)
+                        }
+                    }
+                }
+            }
+            override fun dismiss(id: Long) {
+                runCatching { manager(app)?.cancel(tag(id), FILE_NOTIFICATION_ID) }
+            }
+        }
 
     private val stopCallbacks = mutableMapOf<Long, () -> Unit>()
     @Volatile private var tokenSeq = android.os.SystemClock.elapsedRealtimeNanos()
@@ -304,8 +441,14 @@ internal object RayaNotifications {
  * pernah tampil. Tampil sesudah 3 detik, atau sesudah 1,5 detik untuk
  * operasi besar (>= 10 berkas) — bukan dari berkas pertama.
  */
+internal fun fileOperationThresholdMs(total: Int): Long = if (total >= 10) 1_500L else 3_000L
+
 internal fun fileOperationShouldShow(total: Int, elapsedMs: Long): Boolean =
-    elapsedMs >= 3_000 || (total >= 10 && elapsedMs >= 1_500)
+    total > 0 && elapsedMs >= fileOperationThresholdMs(total)
+
+internal fun isStaleProgressTag(tag: String, currentFilePrefix: String, currentQueuePrefix: String): Boolean =
+    (tag.startsWith("file-operation-") && !tag.startsWith(currentFilePrefix)) ||
+        (tag.startsWith("copy-queue-") && !tag.startsWith(currentQueuePrefix))
 
 /** Update notifikasi dibatasi: persen berubah dan minimal 500 ms berlalu. */
 internal fun fileOperationShouldNotify(
@@ -313,6 +456,9 @@ internal fun fileOperationShouldNotify(
     percent: Int,
     lastPercent: Int,
 ): Boolean = percent != lastPercent && (lastPercent < 0 || sinceLastMs >= 500)
+
+internal fun copyNotificationFactory(context: Context): CopyJobNoticeFactory =
+    RayaNotifications.copyNotificationFactory(context)
 
 /** Aksi Berhenti dari notifikasi operasi berkas; eksplisit, tidak diekspor. */
 class FileOperationActionReceiver : BroadcastReceiver() {

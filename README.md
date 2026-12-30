@@ -31,6 +31,10 @@ Raya works offline on Android 11 and later. No account or ads.
 | **Share** | Make a collage or cover sensitive details before sending a copy. |
 | **Personalize** | Reorder the tabs and choose a light, dark or AMOLED theme. |
 
+## Development candidate
+
+The in-development **1.1.0 candidate** adds smarter RAW and recording search, typo tolerance, batch conversion, reusable export profiles, cache clearing and safer background/thermal handling. It is separate from the latest stable download. [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
+
 ## Install
 
 1. Open the [latest stable release](https://github.com/bobbyfch/raya-gallery/releases/latest) and download the universal **.apk** under **Assets**.

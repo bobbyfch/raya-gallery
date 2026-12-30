@@ -211,4 +211,21 @@ class SafeCopyQueueTest {
         assertEquals(listOf("external"), attempted)
     }
 
+    @Test
+    fun noticeLifecycleDoesNotBlockCopyAndClosesExactlyOnce() = runBlocking {
+        val closed = mutableListOf<CopyJobProgress>()
+        val factory = CopyJobNoticeFactory { _, _ ->
+            object : CopyJobNotice {
+                override fun update(progress: CopyJobProgress) { error("notification unavailable") }
+                override fun close(progress: CopyJobProgress) { closed += progress }
+            }
+        }
+        val queue = SafeCopyQueue(this, noticeFactory = factory)
+        assertTrue(queue.submit(CopyOperation.PhotoConvert, listOf(1, 2)) { null })
+        yield()
+        assertEquals(2, queue.jobs.value.single().saved)
+        assertEquals(1, closed.size)
+        assertEquals(CopyJobPhase.Finished, closed.single().phase)
+    }
+
 }

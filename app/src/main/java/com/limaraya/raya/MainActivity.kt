@@ -1,14 +1,12 @@
 package com.limaraya.raya
 
 import android.Manifest
-import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import androidx.activity.ComponentActivity
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -190,6 +188,8 @@ import com.limaraya.raya.feature.vault.VaultAlbumImport
 import com.limaraya.raya.feature.vault.VaultScreen
 import com.limaraya.raya.feature.viewer.ComparePhotosDialog
 import com.limaraya.raya.feature.viewer.ViewerScreen
+import com.limaraya.raya.feature.viewer.LocalRayaPictureInPicture
+import com.limaraya.raya.feature.viewer.enterVideoPictureInPicture
 import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MetadataCopiesDialog
@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var lockSettingsReady = false
     private var pendingMedia by mutableStateOf<IncomingMedia?>(null)
     private var pendingQuickTab by mutableStateOf<QuickDestination?>(null)
+    private var pictureInPicture by mutableStateOf(false)
 
     private fun shortcutTab(intent: Intent?): QuickDestination? = runCatching {
         quickDestination(intent?.action, intent?.getStringExtra(QUICK_TAB_EXTRA))
@@ -249,6 +250,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        pictureInPicture = isInPictureInPictureMode
         // Hold the branded splash only until lock settings are known, so
         // cold start goes splash -> gallery/lock with no blank frame in
         // between. Capped: a slow DataStore must never trap the splash.
@@ -288,13 +290,15 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    RayaApp(
-                        vm, pendingMedia, pendingQuickTab,
-                        onIncomingHandled = { request -> if (pendingMedia === request) pendingMedia = null },
-                        isIncomingCurrent = { request -> pendingMedia === request },
-                        onQuickTabHandled = { target -> if (pendingQuickTab == target) pendingQuickTab = null },
-                        onLockSettingsReady = { lockSettingsReady = true },
-                    )
+                    CompositionLocalProvider(LocalRayaPictureInPicture provides pictureInPicture) {
+                        RayaApp(
+                            vm, pendingMedia, pendingQuickTab,
+                            onIncomingHandled = { request -> if (pendingMedia === request) pendingMedia = null },
+                            isIncomingCurrent = { request -> pendingMedia === request },
+                            onQuickTabHandled = { target -> if (pendingQuickTab == target) pendingQuickTab = null },
+                            onLockSettingsReady = { lockSettingsReady = true },
+                        )
+                    }
                 }
             }
         }
@@ -328,25 +332,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pictureInPicture = isInPictureInPictureMode
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Video yang sedang diputar lanjut sebagai PiP saat keluar app.
-        if (viewModelRef?.prefs?.value?.settings?.let { !it.autoPip || it.appLock } != false) return
+        // Candidate belongs only to the currently playing, unobstructed video.
+        val settings = viewModelRef?.prefs?.value?.settings ?: return
+        if (!settings.autoPip || settings.appLock || settings.blockScreenshotApp) return
         val video = viewModelRef?.pipVideo ?: return
-        runCatching {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(
-                        Rational(
-                            (video.width.toFloat() / video.height.coerceAtLeast(1)
-                                ).coerceIn(0.42f, 2.38f).times(1000).toInt(),
-                            1000,
-                        ),
-                    )
-                    .build(),
-            )
-        }
+        enterVideoPictureInPicture(this, video.width, video.height)
     }
+
 }
 
 
@@ -391,6 +393,7 @@ private fun RayaApp(
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
+    val pictureInPicture = LocalRayaPictureInPicture.current
     var access by remember { mutableStateOf(mediaAccess(context)) }
     var previousAccess by remember { mutableStateOf<MediaAccess?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
@@ -647,8 +650,8 @@ private fun RayaApp(
     val systemDark = isSystemInDarkTheme()
     val darkChrome = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, systemDark) ||
         activeRoute == Route.Editor || (activeRoute == Route.Slideshow && vm.slideshowItems.isNotEmpty())
-    LaunchedEffect(activity, activeRoute, darkChrome, refreshTick) {
-        if (activeRoute != Route.Viewer) {
+    LaunchedEffect(activity, activeRoute, darkChrome, refreshTick, pictureInPicture) {
+        if (activeRoute != Route.Viewer && !pictureInPicture) {
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             controller.isAppearanceLightStatusBars = !darkChrome
             controller.isAppearanceLightNavigationBars = !darkChrome
@@ -831,11 +834,11 @@ private fun RayaApp(
         }
     }
 
-    if (backStack.lastOrNull() == Route.Home && incoming == null) {
+    if (!pictureInPicture && backStack.lastOrNull() == Route.Home && incoming == null) {
         updateInfo?.let { UpdateDialog(it) { updateInfo = null } }
     }
 
-    RayaDocumentInterruptionNotice(documentPicker)
+    if (!pictureInPicture) RayaDocumentInterruptionNotice(documentPicker)
 
     // Below the lock gate only: settle a Vault delete-originals journal
     // left by a lost consent callback (process death) from MediaStore
@@ -1061,7 +1064,7 @@ private fun RayaApp(
     // viewer accessible. An explicitly received URI is a separate grant.
     val externalViewer = (Route.Viewer in backStack || Route.Editor in backStack) &&
         vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id < 0 }
-    if (access == MediaAccess.None && !externalViewer && scopeReviewNotice &&
+    if (!pictureInPicture && access == MediaAccess.None && !externalViewer && scopeReviewNotice &&
         incoming == null && received == null && receivedMessage == null) {
         RayaAlertDialog(
             onDismissRequest = { scopeReviewNotice = false; if (directExternalOpen) activity.finish() },
@@ -1509,7 +1512,7 @@ private fun RayaApp(
                 },
             )
             QuickDestination.Redact -> com.limaraya.raya.feature.tools.RedactDialog(items = visibleItems, onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, reopenOwner = "redact-quick")
-            QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, items = visibleItems)
+            QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, items = visibleItems, operations = vm.operations)
             else -> Unit
         }
         }
@@ -1610,7 +1613,7 @@ private fun RayaApp(
             }
         }
     }
-    if (reviewingMediaScope && !externalViewer) {
+    if (reviewingMediaScope && !externalViewer && !pictureInPicture) {
         Dialog(
             onDismissRequest = {},
             properties = DialogProperties(
@@ -1629,7 +1632,7 @@ private fun RayaApp(
             }
         }
     }
-    if (scopeReviewNotice) {
+    if (scopeReviewNotice && !pictureInPicture) {
         RayaAlertDialog(
             onDismissRequest = { scopeReviewNotice = false },
             title = { Text(t("Media access changed", "Akses media berubah")) },
@@ -2392,12 +2395,15 @@ private fun RayaApp(
     }
     }
         FavoriteUndoHost(
-            vm = vm, visible = !reviewingMediaScope,
+            vm = vm, visible = !reviewingMediaScope && !pictureInPicture,
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
                 .padding(bottom = if (atHome) 66.dp else 0.dp)
                 .widthIn(max = 560.dp),
         )
+        if (pictureInPicture && (activeRoute != Route.Viewer || (reviewingMediaScope && !externalViewer))) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
     }
 }
 

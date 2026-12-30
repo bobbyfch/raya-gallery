@@ -97,7 +97,7 @@ internal enum class SmartAlbumTemplate(val query: String) {
     RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb"), RecentlyAdded("added:7d"), RecentlyChanged("changed:7d"), Downloads("source:download"),
     NightPhotos("foto time:night"), WithLocation("location:yes"), Portrait("orientation:portrait"),
     Panorama("ratio:pano"), Hdr("hdr:yes"), LongVideos("duration:long"),
-    Blurry("quality:blurry"), BluePhotos("color:blue"), RawPhotos("format:dng");
+    Blurry("quality:blurry"), BluePhotos("color:blue"), RawPhotos("raw"), ScreenRecordings("screen recordings");
 
     val title: String
         get() = when (this) {
@@ -115,12 +115,13 @@ internal enum class SmartAlbumTemplate(val query: String) {
             LongVideos -> t("Long videos", "Video panjang")
             Blurry -> t("Possibly blurry", "Mungkin buram")
             BluePhotos -> t("Mostly blue", "Dominan biru")
-            RawPhotos -> t("RAW", "RAW")
+            RawPhotos -> "RAW"
+            ScreenRecordings -> t("Screen recordings", "Rekaman layar")
         }
 
     val icon: Int
         get() = when (this) {
-            RecentVideos -> R.drawable.ic_movie
+            RecentVideos, ScreenRecordings -> R.drawable.ic_movie
             Screenshots -> R.drawable.ic_screenshot_monitor
             LargeFiles -> R.drawable.ic_raya_folder_light
             RecentlyAdded -> R.drawable.ic_photo_album
@@ -132,7 +133,9 @@ internal enum class SmartAlbumTemplate(val query: String) {
 }
 
 internal fun displaySmartRule(query: String): String =
-    SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title
+    (SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title
+        // Preserve the exact existing DNG rule without silently widening it.
+        ?: if (query.equals("format:dng", ignoreCase = true)) "DNG" else null)
         // Aturan kustom: jangan tampilkan token sintaks mentah di tile.
         ?: t("Automatic rule", "Aturan otomatis")
 
@@ -141,7 +144,7 @@ internal fun rememberSmartInsights(items: List<MediaItem>): Map<String, SmartIns
     val context = LocalContext.current
     val version by AutoCollectionsState.smartVersion.collectAsStateWithLifecycle()
     val insights by produceState<Map<String, SmartInsight>>(emptyMap(), items, version) {
-        value = SmartInsightsCache.snapshot(context, items.filterNot { it.trashed })
+        value = SmartInsightsCache.snapshot(context, items)
     }
     return insights
 }

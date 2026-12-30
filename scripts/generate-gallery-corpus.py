@@ -43,7 +43,7 @@ def image(index, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory, e.g. RayaSynthetic")
-    parser.add_argument("--count", type=int, choices=[100, 1000, 10000, 50000, 100000], default=10000)
+    parser.add_argument("--count", type=int, choices=[100, 1000, 5000, 10000, 25000, 50000, 100000], default=10000)
     parser.add_argument("--size", type=int, choices=[64, 96, 128], default=96)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)

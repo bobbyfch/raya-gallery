@@ -269,6 +269,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var crashLoaded by remember { mutableStateOf(false) }
     var showCrashReport by remember { mutableStateOf(false) }
     var askClearCrash by remember { mutableStateOf(false) }
+    var askClearPreviewCache by rememberSaveable { mutableStateOf(false) }
+    var clearingPreviewCache by remember { mutableStateOf(false) }
+    var previewCacheRevision by remember { mutableStateOf(0) }
+    // Query only when the storage/device submenu is opened; no I/O at home startup.
+    val previewCacheDiskBytes by produceState<Long?>(null, openSectionId, previewCacheRevision) {
+        value = null
+        if (openSectionId == "perangkat-cadangan") value = withContext(Dispatchers.IO) {
+            runCatching { coil3.SingletonImageLoader.get(context.applicationContext).diskCache?.size }
+                .getOrNull()
+        }
+    }
+
     LaunchedEffect(Unit) {
         crashReport = withContext(Dispatchers.IO) {
             com.limaraya.raya.data.CrashRecorder.latest(context)
@@ -400,7 +412,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         ActionRow(title, desc, buttonLabel, enabled, destructive, rowMinHeight, onClick)
     }
 
-    // Lima bagian, 41 baris (26 Des 2026; +2 notifikasi). Perilaku lain dipin ke
+    // Lima bagian; kontrol tambahan hanya bila benar-benar fungsional. Perilaku lain dipin ke
     // keputusan desain di RayaSettings.fromMap, bukan dilempar ke
     // pengguna sebagai pilihan.
     val sections: List<SectionDef> = listOf(
@@ -808,13 +820,24 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         SectionDef(
             id = "perangkat-cadangan",
             title = t("Device & about", "Perangkat & tentang"),
-            subtitle = t("Backup, pairing, updates, and version", "Cadangan, pairing, pembaruan, dan versi"),
+            subtitle = t("Storage, backup, updates, and version", "Penyimpanan, cadangan, pembaruan, dan versi"),
             icon = R.drawable.ic_raya_device_mobile_light,
             resetNote = t(
                 "Automatic update checks and update notifications turn back on.",
                 "Cek pembaruan otomatis dan notifikasi pembaruan hidup kembali."),
             onReset = { upd { it.resetSection(SettingsSection.Perangkat) } },
             rows = listOf(
+                actionRow(
+                    id = "clear-preview-cache",
+                    title = t("Clear preview cache", "Bersihkan cache pratinjau"),
+                    desc = previewCacheDiskBytes?.let { bytes ->
+                        val amount = android.text.format.Formatter.formatShortFileSize(context, bytes)
+                        t("On disk: $amount. Photos and edits stay.", "Di penyimpanan: $amount. Foto dan hasil edit tetap ada.")
+                    } ?: t("Only temporary image previews.", "Hanya pratinjau gambar sementara."),
+                    buttonLabel = if (clearingPreviewCache) t("Clearing…", "Membersihkan…") else t("Clear", "Bersihkan"),
+                    enabled = !clearingPreviewCache,
+                    onClick = { askClearPreviewCache = true },
+                ),
                 RowDef("photo-widget", t("Photo widget", "Widget foto")) {
                     ActionRow(
                         title = t("Home screen photo", "Foto layar utama"),
@@ -1320,6 +1343,34 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             },
         )
     }
+    if (askClearPreviewCache) RayaAlertDialog(
+        onDismissRequest = { askClearPreviewCache = false },
+        title = { Text(t("Clear preview cache?", "Bersihkan cache pratinjau?")) },
+        text = { Text(t("Previews will load again when needed. Photos, collections, presets and edits stay untouched.",
+            "Pratinjau akan dimuat ulang saat dibutuhkan. Foto, koleksi, preset, dan hasil edit tetap utuh.")) },
+        confirmButton = { TextButton(onClick = {
+            askClearPreviewCache = false
+            clearingPreviewCache = true
+            scope.launch {
+                try {
+                    val cleared = withContext(Dispatchers.IO) {
+                        runCatching {
+                            // Use Coil's own cache API; never recursively delete cacheDir:
+                            // editors, sharing and Vault have separate temporary sessions there.
+                            val loader = coil3.SingletonImageLoader.get(context.applicationContext)
+                            loader.memoryCache?.clear()
+                            loader.diskCache?.clear()
+                        }.isSuccess
+                    }
+                    status = if (cleared) t("Preview cache cleared.", "Cache pratinjau dibersihkan.")
+                    else t("Couldn't fully clear the preview cache. Try again.", "Cache pratinjau belum bersih seluruhnya. Coba lagi.")
+                    previewCacheRevision++
+                } finally { clearingPreviewCache = false }
+            }
+        }) { Text(t("Clear", "Bersihkan")) } },
+        dismissButton = { TextButton(onClick = { askClearPreviewCache = false }) { Text(t("Cancel", "Batal")) } },
+    )
+
     if (askClearCrash) RayaAlertDialog(
         onDismissRequest = { askClearCrash = false },
         title = { Text(t("Delete crash reports?", "Hapus laporan crash?")) },
@@ -1430,6 +1481,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
         // Id seksi tetap perangkat-cadangan (dijaga source-check).
         "perangkat-cadangan" -> listOf(
             group(t("Device", "Perangkat"), "photo-widget", "cadangan-lokal", "pasangkan-hp"),
+            group(t("Storage", "Penyimpanan"), "clear-preview-cache"),
             group(t("About", "Tentang"), "tentang-raya", "kredit-raya"),
             group(t("Updates", "Pembaruan"), "cek-update", "catatan-rilis"),
             group(t("Project", "Proyek"), "laporan-crash", "lisensi", "privasi-lokal"),

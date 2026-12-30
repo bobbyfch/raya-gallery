@@ -10,6 +10,15 @@ enum class GalleryPerformanceMode {
     }
 }
 
+/** Android thermal levels are stable platform constants: MODERATE = 2.
+ * Optional gallery work yields to heat, Battery Saver or a genuinely low battery.
+ * Unknown battery/thermal signals never masquerade as low battery. */
+internal fun galleryShouldConserve(
+    powerSave: Boolean, batteryLevel: Int, batteryScale: Int, charging: Boolean, thermalStatus: Int,
+): Boolean = powerSave || thermalStatus >= 2 ||
+    (!charging && batteryLevel >= 0 && batteryScale > 0 &&
+        batteryLevel * 100L <= batteryScale * 15L)
+
 /** Only the grid preview changes. Viewer, export and original files stay independent. */
 internal data class GalleryPreviewPolicy(
     val movingSize: Int,

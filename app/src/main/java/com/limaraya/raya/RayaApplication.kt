@@ -67,6 +67,8 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
                 }
             }
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
+            runCatching { com.limaraya.raya.data.RayaNotifications.cleanInterruptedFileNotices(this@RayaApplication) }
+            runCatching { com.limaraya.raya.feature.collections.AutoCollections.cleanInterruptedScanNotices(this@RayaApplication) }
             RayaQuickLinks.publish(this@RayaApplication)
         }
     }

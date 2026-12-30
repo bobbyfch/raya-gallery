@@ -11,9 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** Non-destructive, copy-producing operations only. Never use this queue for deletion or in-place writes. */
-internal enum class CopyOperation { PasteTone }
+internal enum class CopyOperation { PasteTone, PhotoConvert }
 internal enum class CopyJobPhase { Queued, Running, Stopping, Stopped, Finished, Interrupted, AccessRevoked }
-internal enum class CopyFailure { Unavailable, Unsupported, Memory, Save, Unknown }
+internal enum class CopyFailure { Unavailable, Unsupported, Memory, Save, NotSmaller, TargetMissed, OriginalSizeUnknown, Unknown }
 
 internal data class CopyJobProgress(
     val id: Long,
@@ -30,6 +30,17 @@ internal data class CopyJobProgress(
     val terminal get() = phase == CopyJobPhase.Finished || phase == CopyJobPhase.Stopped || phase == CopyJobPhase.Interrupted || phase == CopyJobPhase.AccessRevoked
 }
 
+/** Observer of a running copy batch; no Android dependency is required by the queue. */
+internal interface CopyJobNotice {
+    fun update(progress: CopyJobProgress)
+    fun close(progress: CopyJobProgress)
+}
+
+internal fun interface CopyJobNoticeFactory {
+    fun begin(progress: CopyJobProgress, stop: () -> Unit): CopyJobNotice?
+    fun dismiss(id: Long) = Unit
+}
+
 /**
  * Activity ViewModel-owned queue; caller and worker share its main-thread scope.
  * Runs one copy at a time, including across tab changes and configuration changes.
@@ -38,6 +49,7 @@ internal data class CopyJobProgress(
  */
 internal class SafeCopyQueue(
     private val scope: CoroutineScope,
+    private val noticeFactory: CopyJobNoticeFactory? = null,
     private val onSaved: () -> Unit = {},
 ) {
     private class Work(
@@ -49,6 +61,7 @@ internal class SafeCopyQueue(
         var progress: CopyJobProgress,
         val remaining: ArrayDeque<Work>,
         var current: Work? = null,
+        var notice: CopyJobNotice? = null,
     )
 
     private val entries = mutableListOf<Entry>()
@@ -99,7 +112,9 @@ internal class SafeCopyQueue(
     }
 
     fun dismiss(id: Long) {
-        entries.removeAll { it.progress.id == id && it.progress.terminal }
+        if (entries.removeAll { it.progress.id == id && it.progress.terminal }) {
+            runCatching { noticeFactory?.dismiss(id) }
+        }
         publish()
     }
 
@@ -134,6 +149,7 @@ internal class SafeCopyQueue(
             } else progress.failures
             entry.current = null
             entry.progress = progress.copy(failures = failures, phase = CopyJobPhase.AccessRevoked)
+            closeNotice(entry)
         }
         if (cancelWorker) worker?.cancel()
         if (changed) publish()
@@ -146,41 +162,61 @@ internal class SafeCopyQueue(
                 val entry = entries.firstOrNull { it.progress.phase == CopyJobPhase.Queued } ?: break
                 entry.progress = entry.progress.copy(phase = CopyJobPhase.Running)
                 val savedBefore = entry.progress.saved
+                // Notification delivery is advisory and cannot stop a media write.
+                entry.notice = runCatching {
+                    noticeFactory?.begin(entry.progress) { stop(entry.progress.id) }
+                }.getOrNull()
                 publish()
-                while (entry.remaining.isNotEmpty() && entry.progress.phase == CopyJobPhase.Running) {
-                    // Remove before attempting. An unexpected error can leave an ambiguous write;
-                    // this item must not be retried automatically.
-                    val work = entry.remaining.removeFirst()
-                    entry.current = work
-                    var interrupted = false
-                    val failure = try {
-                        work.save()
-                    } catch (cancel: CancellationException) {
-                        // A nested timeout/child cancellation is not necessarily
-                        // parent cancellation. Record an uncertain write and
-                        // continue with other jobs unless the worker is cancelled.
+                try {
+                    while (entry.remaining.isNotEmpty() && entry.progress.phase == CopyJobPhase.Running) {
+                        // Remove before attempting. An unexpected error can leave an ambiguous write;
+                        // this item must not be retried automatically.
+                        val work = entry.remaining.removeFirst()
+                        entry.current = work
+                        var interrupted = false
+                        val failure = try {
+                            work.save()
+                        } catch (cancel: CancellationException) {
+                            // A nested timeout/child cancellation is not necessarily
+                            // parent cancellation. Record an uncertain write and
+                            // continue with other jobs unless the worker is cancelled.
+                            currentCoroutineContext().ensureActive()
+                            interrupted = true
+                            CopyFailure.Unknown
+                        } catch (_: Exception) {
+                            interrupted = true
+                            CopyFailure.Unknown
+                        }
                         currentCoroutineContext().ensureActive()
-                        interrupted = true
-                        CopyFailure.Unknown
-                    } catch (_: Exception) {
-                        interrupted = true
-                        CopyFailure.Unknown
+                        entry.current = null
+                        val snapshot = entry.progress
+                        entry.progress = if (failure == null) {
+                            snapshot.copy(saved = snapshot.saved + 1)
+                        } else {
+                            snapshot.copy(failures = snapshot.failures + (failure to ((snapshot.failures[failure] ?: 0) + 1)))
+                        }
+                        if (interrupted) entry.progress = entry.progress.copy(phase = CopyJobPhase.Interrupted)
+                        runCatching { entry.notice?.update(entry.progress) }
+                        publish()
                     }
-                    currentCoroutineContext().ensureActive()
-                    entry.current = null
-                    val snapshot = entry.progress
-                    entry.progress = if (failure == null) {
-                        snapshot.copy(saved = snapshot.saved + 1)
-                    } else {
-                        snapshot.copy(failures = snapshot.failures + (failure to ((snapshot.failures[failure] ?: 0) + 1)))
+                    if (entry.progress.phase != CopyJobPhase.Interrupted && entry.progress.phase != CopyJobPhase.AccessRevoked) {
+                        entry.progress = entry.progress.copy(
+                            phase = if (entry.remaining.isEmpty()) CopyJobPhase.Finished else CopyJobPhase.Stopped,
+                        )
                     }
-                    if (interrupted) entry.progress = entry.progress.copy(phase = CopyJobPhase.Interrupted)
+                } finally {
+                    // The ViewModel can be cleared during a write. Never report that
+                    // uncertain output as saved, and always remove the Stop callback.
+                    if (!entry.progress.terminal) {
+                        val progress = entry.progress
+                        val failures = if (entry.current != null) {
+                            progress.failures + (CopyFailure.Unknown to ((progress.failures[CopyFailure.Unknown] ?: 0) + 1))
+                        } else progress.failures
+                        entry.current = null
+                        entry.progress = progress.copy(failures = failures, phase = CopyJobPhase.Interrupted)
+                    }
+                    closeNotice(entry)
                     publish()
-                }
-                if (entry.progress.phase != CopyJobPhase.Interrupted && entry.progress.phase != CopyJobPhase.AccessRevoked) {
-                    entry.progress = entry.progress.copy(
-                        phase = if (entry.remaining.isEmpty()) CopyJobPhase.Finished else CopyJobPhase.Stopped,
-                    )
                 }
                 trimHistory()
                 publish()
@@ -208,6 +244,12 @@ internal class SafeCopyQueue(
         launched.start()
     }
 
+    private fun closeNotice(entry: Entry) {
+        val notice = entry.notice ?: return
+        entry.notice = null
+        runCatching { notice.close(entry.progress) }
+    }
+
     private fun publish() {
         state.value = entries.map(Entry::progress)
     }
@@ -215,7 +257,10 @@ internal class SafeCopyQueue(
     private fun trimHistory() {
         // Bound retained operations, releasing queued URI/recipe references when old jobs are dismissed.
         val terminal = entries.filter { it.progress.terminal && !it.progress.resumable }
-        terminal.dropLast(MAX_HISTORY).forEach { entries.remove(it) }
+        terminal.dropLast(MAX_HISTORY).forEach {
+            entries.remove(it)
+            runCatching { noticeFactory?.dismiss(it.progress.id) }
+        }
     }
 
     companion object {

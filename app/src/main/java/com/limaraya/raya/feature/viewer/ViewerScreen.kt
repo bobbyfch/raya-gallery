@@ -286,6 +286,7 @@ fun ViewerScreen(
     onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val pictureInPicture = LocalRayaPictureInPicture.current
     val snapshot = remember { vm.viewerItems }
     val liveItems by vm.items.collectAsState()
     val liveTrashed by vm.trashed.collectAsState()
@@ -299,7 +300,10 @@ fun ViewerScreen(
     val prefs by vm.prefs.collectAsState()
     val routeActive = LocalRouteActive.current
     if (items.isEmpty()) {
-        LaunchedEffect(Unit) { onBack() }
+        // Do not reveal the gallery grid if the current media is revoked
+        // or deleted while the system floating window is visible.
+        LaunchedEffect(pictureInPicture) { if (!pictureInPicture) onBack() }
+        if (pictureInPicture) Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
     val pagerState = rememberPagerState(
@@ -323,7 +327,8 @@ fun ViewerScreen(
     }
     val scope = rememberCoroutineScope()
     val motion = LocalMotionMode.current
-    var chromeVisible by remember { mutableStateOf(true) }
+    var requestedChromeVisible by remember { mutableStateOf(true) }
+    val chromeVisible = requestedChromeVisible && !pictureInPicture
     var zoomed by remember { mutableStateOf(false) }
     var photoGestureLocked by remember { mutableStateOf(false) }
     var photoPinchClosing by remember { mutableStateOf(false) }
@@ -341,16 +346,16 @@ fun ViewerScreen(
     val snapshotCurrent = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     // Nama/path/tanggal mengikuti data terbaru sesudah rename/pindah;
     // snapshot pager sendiri tetap untuk urutan halaman.
-    val current = remember(snapshotCurrent, liveItems, liveTrashed) {
+    val current = remember(snapshotCurrent, liveItems, liveTrashed, libraryLoading) {
         // Keep the external grant's read-only identity even if this URI also
         // appears in MediaStore under broad gallery access.
-        if (snapshotCurrent.id < 0 || items === liveItems || items === liveTrashed) snapshotCurrent
+        if (!libraryLoading || snapshotCurrent.id < 0 || items === liveItems || items === liveTrashed) snapshotCurrent
         else liveItems.firstOrNull { it.key == snapshotCurrent.key }
             ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
             ?: snapshotCurrent
     }
     val motionUri = current.uri.takeIf {
-        routeActive && !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
+        routeActive && !pictureInPicture && !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
             pagerState.currentPage == pagerState.settledPage
     }
     val confirmedMotion by produceState<android.net.Uri?>(null, motionUri, current.thumbnailRevisionKey()) {
@@ -377,13 +382,13 @@ fun ViewerScreen(
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val sideRailWidth = if (prefs.settings.showFilmstrip) 118.dp else 56.dp
     var cinemaOverride by remember(current.key) { mutableStateOf<Boolean?>(null) }
-    val videoCinema = current.isVideo && (cinemaOverride ?: landscape)
+    val videoCinema = current.isVideo && (pictureInPicture || (cinemaOverride ?: landscape))
     val overlayOpen = showInfo || showShare || showMenu || showVideoEditor != null || showCompress != null
-    BackHandler(enabled = videoCinema && !overlayOpen) {
+    BackHandler(enabled = videoCinema && !overlayOpen && !pictureInPicture) {
         cinemaOverride = false
-        chromeVisible = true
+        requestedChromeVisible = true
     }
-    val blackStage = !chromeVisible || zoomed || videoCinema
+    val blackStage = pictureInPicture || !chromeVisible || zoomed || videoCinema
     val stageColor = when {
         blackStage -> Color.Black
         darkTheme -> MaterialTheme.colorScheme.background
@@ -423,7 +428,7 @@ fun ViewerScreen(
     // relayout or global pager resize when moving between video and photo.
     val photoChromeProgress = animateFloatAsState(
         targetValue = if (chromeVisible) 1f else 0f,
-        animationSpec = if (motion == MotionMode.Penuh) GalleryMotion.chrome(motion) else snap(),
+        animationSpec = if (motion == MotionMode.Penuh && !pictureInPicture) GalleryMotion.chrome(motion) else snap(),
         label = "photoChromeFit",
     )
     val photoChromeMoving by remember(photoChromeProgress) {
@@ -433,7 +438,7 @@ fun ViewerScreen(
     }
     val animatedStageColor = animateColorAsState(
         targetValue = stageColor,
-        animationSpec = if (motion == MotionMode.Penuh) GalleryMotion.chrome(motion) else snap(),
+        animationSpec = if (motion == MotionMode.Penuh && !pictureInPicture) GalleryMotion.chrome(motion) else snap(),
         label = "viewerStage",
     )
     val photoFocus = remember { FocusRequester() }
@@ -445,7 +450,7 @@ fun ViewerScreen(
         zoomed = false
         photoGestureLocked = false
         photoPinchClosing = false
-        chromeVisible = true
+        requestedChromeVisible = true
     }
 
     // Pager already composes one neighboring photo per side. Let those
@@ -519,8 +524,8 @@ fun ViewerScreen(
         if (routeActive && !current.isVideo && !overlayOpen && keyboardConnected && keyboardMode)
             photoFocus.requestFocus()
     }
-    LaunchedEffect(routeActive, chromeVisible, appearanceLightBars, videoCinema, overlayOpen) {
-        if (!routeActive) return@LaunchedEffect
+    LaunchedEffect(routeActive, chromeVisible, appearanceLightBars, videoCinema, overlayOpen, pictureInPicture) {
+        if (!routeActive || pictureInPicture) return@LaunchedEffect
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = appearanceLightBars
@@ -608,7 +613,7 @@ fun ViewerScreen(
     // 120 Hz does not need to recompose the pager and both chrome bars.
     val photoKeys = if (keyboardConnected && !current.isVideo) {
         Modifier.focusRequester(photoFocus).onKeyEvent { event ->
-            if (!routeActive || overlayOpen || event.type != KeyEventType.KeyUp ||
+            if (!routeActive || pictureInPicture || overlayOpen || event.type != KeyEventType.KeyUp ||
                 event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
             ) return@onKeyEvent false
             when (event.key) {
@@ -619,7 +624,7 @@ fun ViewerScreen(
                     scope.launch { pagerState.scrollToPage(target) }
                     true
                 }
-                Key.Spacebar -> { chromeVisible = !chromeVisible; true }
+                Key.Spacebar -> { requestedChromeVisible = !chromeVisible; true }
                 Key.I -> {
                     if (!playMotion) showInfo = true
                     true
@@ -648,7 +653,7 @@ fun ViewerScreen(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = routeActive && !overlayOpen && !zoomed &&
+                userScrollEnabled = routeActive && !pictureInPicture && !overlayOpen && !zoomed &&
                     !photoGestureLocked && !videoCinema && !playMotion,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
@@ -683,38 +688,39 @@ fun ViewerScreen(
                         vm = vm,
                         item = item,
                         isCurrent = isCurrent && routeActive && showVideoEditor == null,
-                        autoplayEligible = isCurrent && isSettled && routeActive && !routeMoving && showVideoEditor == null,
+                        autoplayEligible = isCurrent && isSettled && routeActive && !routeMoving && !pictureInPicture && showVideoEditor == null,
                         showNativeSurface = !predictiveBackPreview && routeActive && !routeMoving,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
                         browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
                         overlayOpen = overlayOpen,
+                        pictureInPicture = pictureInPicture,
                         stageColor = stageColor,
-                        onTap = { chromeVisible = !chromeVisible },
+                        onTap = { requestedChromeVisible = !chromeVisible },
                         onSwipeDown = {
                             if (routeActive && !overlayOpen) {
                                 if (videoCinema) {
                                     cinemaOverride = false
-                                    chromeVisible = true
+                                    requestedChromeVisible = true
                                 } else onBack()
                             }
                         },
                         onSwipeUp = {
                             if (routeActive && !overlayOpen) {
                                 if (videoCinema) cinemaOverride = false
-                                chromeVisible = true
+                                requestedChromeVisible = true
                                 showInfo = true
                             }
                         },
-                        onShowControls = { chromeVisible = true },
-                        onHideControls = { chromeVisible = false },
+                        onShowControls = { requestedChromeVisible = true },
+                        onHideControls = { requestedChromeVisible = false },
                         onFullscreen = {
                             cinemaOverride = !videoCinema
-                            chromeVisible = true
+                            requestedChromeVisible = true
                         },
                         modifier = sharedModifier,
                     )
-                } else {
+                } else if (!pictureInPicture) {
                     Box(
                         Modifier.fillMaxSize()
                             .then(if (shortLandscape) Modifier.navigationBarsPadding() else Modifier)
@@ -744,7 +750,7 @@ fun ViewerScreen(
                             doubleTapFavorite =
                                 item.id >= 0 && prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
                             onDoubleTapFavorite = { if (item.id >= 0) vm.toggleFavorite(item) },
-                            onTap = { chromeVisible = !chromeVisible },
+                            onTap = { requestedChromeVisible = !chromeVisible },
                             onZoomChange = { if (isCurrent) zoomed = it },
                             onGestureLock = { if (isCurrent) photoGestureLocked = it },
                             onPinchDismiss = {
@@ -805,13 +811,13 @@ fun ViewerScreen(
             }
         }
 
-        if (routeActive && playMotion && motionAvailable) {
+        if (routeActive && !pictureInPicture && playMotion && motionAvailable) {
             MotionPhotoPlayer(current.uri, onStop = { playMotion = false })
         }
 
         // Chrome atas: no bar background. Floating circles at the edges,
         // date centred; the file name no longer lives in chrome (Info has it).
-        AnimatedVisibility(
+        if (!pictureInPicture) AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
                 slideInVertically(GalleryMotion.chrome(motion)) { -it / 3 } else androidx.compose.animation.EnterTransition.None,
@@ -881,7 +887,7 @@ fun ViewerScreen(
                         onClick = {
                             if (videoCinema) {
                                 cinemaOverride = false
-                                chromeVisible = true
+                                requestedChromeVisible = true
                             } else onBack()
                         },
                         tint = chromeInk,
@@ -1159,7 +1165,7 @@ fun ViewerScreen(
                 ) { deleteItem(listOf(current)) }
             }
         }
-        if (!current.isVideo && shortLandscape) {
+        if (!pictureInPicture && !current.isVideo && shortLandscape) {
             AnimatedVisibility(
                 visible = chromeVisible,
                 enter = fadeIn(GalleryMotion.chrome(motion)), exit = fadeOut(GalleryMotion.chrome(motion)),
@@ -1186,7 +1192,7 @@ fun ViewerScreen(
                     }
                 }
             }
-        } else if (!current.isVideo) {
+        } else if (!pictureInPicture && !current.isVideo) {
             AnimatedVisibility(
                 visible = chromeVisible,
                 enter = fadeIn(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
@@ -1247,7 +1253,7 @@ fun ViewerScreen(
         }
     }
 
-    if (showShare) {
+    if (!pictureInPicture && showShare) {
         ShareSheet(
             items = listOf(current),
             defaultMode = prefs.shareMode,
@@ -1256,10 +1262,10 @@ fun ViewerScreen(
             onShared = {},
         )
     }
-    showCompress?.let { photo ->
+    showCompress?.takeUnless { pictureInPicture }?.let { photo ->
         CompressPhotoDialog(item = photo, onDismiss = { showCompress = null }, onSaved = { vm.reload() })
     }
-    wallpaperFallback?.let { photo ->
+    wallpaperFallback?.takeUnless { pictureInPicture }?.let { photo ->
         com.limaraya.raya.ui.components.WallpaperDestinationDialog(
             uri = photo.uri,
             onDismiss = { wallpaperFallback = null },
@@ -1283,10 +1289,10 @@ fun ViewerScreen(
             },
         )
     }
-    showVideoEditor?.let { video ->
+    showVideoEditor?.takeUnless { pictureInPicture }?.let { video ->
         VideoEditorDialog(item = video, onDismiss = { showVideoEditor = null }, onSaved = { vm.reload() })
     }
-    if (showInfo) {
+    if (!pictureInPicture && showInfo) {
         InfoSheet(
             vm = vm,
             item = current,
@@ -1958,7 +1964,9 @@ private fun MotionPhotoPlayer(uri: android.net.Uri, onStop: () -> Unit) {
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player, lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stop() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) stop()
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) stop()
@@ -2009,6 +2017,7 @@ private fun VideoPage(
     presentationFullscreen: Boolean,
     browseInset: androidx.compose.ui.unit.Dp,
     overlayOpen: Boolean,
+    pictureInPicture: Boolean,
     stageColor: Color,
     onTap: () -> Unit,
     onSwipeDown: () -> Unit,
@@ -2046,10 +2055,14 @@ private fun VideoPage(
     var started by remember(item.key) { mutableStateOf(false) }
     var autoPlayConsumed by remember(item.key) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    val supportsPip = remember(activity) { supportsVideoPictureInPicture(activity) }
     // Only settled in-view video, opted in, foreground and not behind another
     // overlay. Never start a neighboring decoder or auto-resume after STOP.
-    LaunchedEffect(autoplayEligible, overlayOpen, settings.autoplayVideo) {
-        if (autoplayEligible && !overlayOpen && settings.autoplayVideo && !autoPlayConsumed &&
+    LaunchedEffect(autoplayEligible, overlayOpen, settings.autoplayVideo, resumed, pictureInPicture) {
+        if (autoplayEligible && resumed && !pictureInPicture && !overlayOpen && settings.autoplayVideo && !autoPlayConsumed &&
             !started && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         ) {
             autoPlayConsumed = true
@@ -2061,20 +2074,20 @@ private fun VideoPage(
     val actionScope = rememberCoroutineScope()
     val requestOpenControls by rememberUpdatedState(onShowControls)
     val requestHideControls by rememberUpdatedState(onHideControls)
-    LaunchedEffect(isCurrent, chromeVisible, playing, scrubbing, controllerInteraction, overlayOpen, subtitleMenu, subtitleNotice, speedMenu) {
-        if (isCurrent && chromeVisible && playing && !scrubbing && !overlayOpen && !subtitleMenu &&
+    LaunchedEffect(isCurrent, chromeVisible, playing, scrubbing, controllerInteraction, overlayOpen, subtitleMenu, subtitleNotice, speedMenu, pictureInPicture, resumed) {
+        if (isCurrent && resumed && !pictureInPicture && chromeVisible && playing && !scrubbing && !overlayOpen && !subtitleMenu &&
             subtitleNotice == null && !speedMenu && accessibilityManager?.isTouchExplorationEnabled != true
         ) {
             delay(3200)
             requestHideControls()
         }
     }
-    LaunchedEffect(isCurrent, playing) {
-        if (isCurrent && !playing) requestOpenControls()
+    LaunchedEffect(isCurrent, playing, pictureInPicture) {
+        if (isCurrent && !pictureInPicture && !playing) requestOpenControls()
     }
-    LaunchedEffect(item.uri, isCurrent, scrubbing, chromeVisible) {
+    LaunchedEffect(item.uri, isCurrent, scrubbing, chromeVisible, resumed, pictureInPicture, overlayOpen) {
         seekFrame = null
-        if (!isCurrent || !scrubbing || !chromeVisible) return@LaunchedEffect
+        if (!isCurrent || !resumed || pictureInPicture || overlayOpen || !scrubbing || !chromeVisible) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
@@ -2103,6 +2116,19 @@ private fun VideoPage(
     // tidak ikut prepare ExoPlayer; dulu 3 player hidup bersamaan.
     var player by remember(item.key) { mutableStateOf<ExoPlayer?>(null) }
     val resumeScopeReviewing by rememberUpdatedState(LocalMediaScopeReview.current)
+    val pipCandidate = videoAutoPictureInPictureAllowed(
+        isCurrent = isCurrent && resumed,
+        playing = playing,
+        obstructed = overlayOpen || subtitleMenu || speedMenu || subtitleNotice != null ||
+            scrubbing || resumeScopeReviewing || pictureInPicture,
+        privacyProtected = settings.appLock || settings.blockScreenshotApp,
+        supported = supportsPip,
+    )
+    DisposableEffect(item.key, pipCandidate) {
+        if (pipCandidate) vm.pipVideo = item
+        else if (vm.pipVideo?.key == item.key) vm.pipVideo = null
+        onDispose { if (vm.pipVideo?.key == item.key) vm.pipVideo = null }
+    }
     var resumeSession by remember(item.key) { mutableStateOf<VideoResumeSession?>(null) }
     var resumeSource by remember(item.key) { mutableStateOf<VideoResumeSource?>(null) }
     var resumeAttempted by remember(item.key) { mutableStateOf(false) }
@@ -2206,8 +2232,6 @@ private fun VideoPage(
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
-                    if (isPlaying && currentIsCurrent) vm.pipVideo = item
-                    else if (vm.pipVideo?.key == item.key) vm.pipVideo = null
                 }
 
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -2320,9 +2344,9 @@ private fun VideoPage(
             Player.REPEAT_MODE_OFF
         }
     }
-    DisposableEffect(isCurrent, playing, settings.keepScreenOnVideo) {
+    DisposableEffect(isCurrent, playing, settings.keepScreenOnVideo, pictureInPicture, resumed) {
         val window = activity?.window
-        val ownsKeepScreen = isCurrent && playing && settings.keepScreenOnVideo
+        val ownsKeepScreen = isCurrent && resumed && !pictureInPicture && playing && settings.keepScreenOnVideo
         if (ownsKeepScreen) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             // Neighbor pages do not own this flag and cannot clear the
@@ -2330,11 +2354,22 @@ private fun VideoPage(
             if (ownsKeepScreen) window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    var originalBrightness by remember(item.key) { mutableStateOf<Float?>(null) }
+    fun restoreBrightness() {
+        val original = originalBrightness ?: return
+        val window = activity?.window ?: return
+        val attrs = window.attributes
+        attrs.screenBrightness = original
+        window.attributes = attrs
+        originalBrightness = null
+    }
     var wasPlayingBeforePause by remember(item.key) { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner, isCurrent) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    resumed = false
+                    if (isCurrent) restoreBrightness()
                     // Masuk PiP juga memicu ON_PAUSE; jangan jeda di sana.
                     val inPip = activity?.isInPictureInPictureMode == true
                     if (isCurrent && !inPip) {
@@ -2345,12 +2380,15 @@ private fun VideoPage(
                     }
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    resumed = false
+                    if (isCurrent) restoreBrightness()
                     // A visible picture-in-picture Activity stays STARTED. Once
                     // stopped, release media resources and require a new Play.
                     if (isCurrent) releaseCurrentPlayer()
                     wasPlayingBeforePause = false
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    resumed = true
                     if (isCurrent && wasPlayingBeforePause) player?.play()
                     wasPlayingBeforePause = false
                 }
@@ -2379,20 +2417,18 @@ private fun VideoPage(
             checkpoint(active)
         }
     }
-    // Restore the window setting as soon as this page is no longer current,
-    // not only when a neighboring pager item finally leaves composition.
-    var originalBrightness by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(isCurrent, activity) {
-        onDispose {
-            val original = originalBrightness
-            val window = activity?.window
-            if (isCurrent && original != null && window != null) {
-                val attrs = window.attributes
-                attrs.screenBrightness = original
-                window.attributes = attrs
-                originalBrightness = null
-            }
+    // Do not retain a scrub preview or window brightness after leaving
+    // the interactive video surface (including system PiP).
+    LaunchedEffect(isCurrent, resumed, chromeVisible, pictureInPicture, overlayOpen, player) {
+        if (!isCurrent || !resumed || !chromeVisible || pictureInPicture || overlayOpen) {
+            if (scrubbing) player?.let { positionMs = it.currentPosition.coerceAtLeast(0L) }
+            scrubbing = false
+            seekFrame = null
         }
+        if (isCurrent && pictureInPicture) restoreBrightness()
+    }
+    DisposableEffect(isCurrent, activity) {
+        onDispose { if (isCurrent) restoreBrightness() }
     }
     LaunchedEffect(indicator) {
         if (indicator != null) {
@@ -2429,14 +2465,14 @@ private fun VideoPage(
     val keyboardConnected =
         LocalConfiguration.current.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    LaunchedEffect(keyboardConnected, keyboardMode, isCurrent, overlayOpen, subtitleMenu, speedMenu, subtitleNotice) {
-        if (keyboardConnected && keyboardMode && isCurrent && !overlayOpen &&
+    LaunchedEffect(keyboardConnected, keyboardMode, isCurrent, overlayOpen, subtitleMenu, speedMenu, subtitleNotice, pictureInPicture) {
+        if (keyboardConnected && keyboardMode && isCurrent && !pictureInPicture && !overlayOpen &&
             !subtitleMenu && !speedMenu && subtitleNotice == null
         )
             videoFocus.requestFocus()
     }
     val videoKeys = if (keyboardConnected) Modifier.focusRequester(videoFocus).onKeyEvent { event ->
-        if (!isCurrent || overlayOpen || subtitleMenu || speedMenu || subtitleNotice != null ||
+        if (!isCurrent || pictureInPicture || overlayOpen || subtitleMenu || speedMenu || subtitleNotice != null ||
             event.type != KeyEventType.KeyUp || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
         ) return@onKeyEvent false
         when (event.key) {
@@ -2465,7 +2501,7 @@ private fun VideoPage(
     val currentVideoSwipeDown by rememberUpdatedState(onSwipeDown)
     val currentVideoSwipeUp by rememberUpdatedState(onSwipeUp)
     val currentVideoGestureEnabled by rememberUpdatedState(
-        isCurrent && !overlayOpen && !subtitleMenu && !speedMenu && subtitleNotice == null
+        isCurrent && resumed && !pictureInPicture && !overlayOpen && !subtitleMenu && !speedMenu && subtitleNotice == null
     )
     val videoHaptics = LocalHapticFeedback.current
     var viewportPx by remember { mutableIntStateOf(0) }
@@ -2642,7 +2678,7 @@ private fun VideoPage(
                 onRelease = { view -> view.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
-            playerError?.let { message ->
+            playerError?.takeUnless { pictureInPicture }?.let { message ->
                 Column(
                     Modifier.padding(16.dp).clip(RoundedCornerShape(16.dp))
                         .background(Color(0xDE16181D)).padding(16.dp),
@@ -2662,7 +2698,7 @@ private fun VideoPage(
             }
         }
 
-        indicator?.let { text ->
+        indicator?.takeUnless { pictureInPicture }?.let { text ->
             Box(
                 Modifier
                     .clip(RoundedCornerShape(16.dp))
@@ -2673,14 +2709,14 @@ private fun VideoPage(
             }
         }
 
-        if (isCurrent && buffering && playerError == null && (!chromeVisible || player == null)) {
+        if (isCurrent && !pictureInPicture && buffering && playerError == null && (!chromeVisible || player == null)) {
             CircularProgressIndicator(
                 modifier = Modifier.size(28.dp),
                 color = MaterialTheme.colorScheme.primary,
             )
         }
 
-        if (isCurrent && chromeVisible && !overlayOpen) {
+        if (isCurrent && !pictureInPicture && chromeVisible && !overlayOpen) {
             val exo = player
             val stepMs = settings.seekStepSeconds * 1000L
             val shortViewport = LocalConfiguration.current.screenHeightDp < 380
@@ -2812,20 +2848,18 @@ private fun VideoPage(
                                 controllerInteraction++
                             },
                         )
-                        if (!prefs.settings.appLock && activity != null) {
+                        if (!prefs.settings.appLock && !prefs.settings.blockScreenshotApp && supportsPip && activity != null) {
                             VideoControl(
                                 R.drawable.ic_raya_picture_in_picture_regular, t("Picture in picture", "Gambar dalam gambar"),
-                                enabled = exo != null,
+                                enabled = exo != null && playerError == null,
                                 onClick = {
-                                    runCatching {
-                                        val videoSize = exo?.videoSize
-                                        val w = videoSize?.width?.takeIf { it > 0 } ?: item.width.coerceAtLeast(1)
-                                        val h = videoSize?.height?.takeIf { it > 0 } ?: item.height.coerceAtLeast(1)
-                                        val ratio = (w.toFloat() / h).coerceIn(.42f, 2.38f)
-                                        val params = android.app.PictureInPictureParams.Builder()
-                                            .setAspectRatio(android.util.Rational((ratio * 1000).toInt(), 1000))
-                                            .build()
-                                        activity.enterPictureInPictureMode(params)
+                                    val videoSize = exo?.videoSize
+                                    val w = videoSize?.width?.takeIf { it > 0 } ?: item.width
+                                    val h = videoSize?.height?.takeIf { it > 0 } ?: item.height
+                                    if (!enterVideoPictureInPicture(activity, w, h)) {
+                                        Toast.makeText(context,
+                                            t("Picture-in-picture is unavailable.", "Gambar dalam gambar tidak tersedia."),
+                                            Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             )
@@ -2843,7 +2877,7 @@ private fun VideoPage(
     }
 
     val subtitlePlayer = player
-    if (isCurrent && subtitleMenu && subtitlePlayer != null) {
+    if (isCurrent && !pictureInPicture && subtitleMenu && subtitlePlayer != null) {
         RayaAlertDialog(
             onDismissRequest = { subtitleMenu = false },
             title = { Text(t("Audio and subtitles", "Audio dan subtitle")) },
@@ -2952,7 +2986,7 @@ private fun VideoPage(
             },
         )
     }
-    if (isCurrent) subtitleNotice?.let { note ->
+    if (isCurrent && !pictureInPicture) subtitleNotice?.let { note ->
         RayaAlertDialog(
             onDismissRequest = { subtitleNotice = null },
             title = { Text(t("Subtitle file", "File subtitle")) },

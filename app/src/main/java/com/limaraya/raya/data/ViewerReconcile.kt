@@ -15,9 +15,23 @@ internal fun <T> reconcileViewerSnapshot(
     keyOf: (T) -> String,
     idOf: (T) -> Long,
 ): List<T> {
-    if (snapshot.isEmpty() || snapshot.all { idOf(it) < 0 }) return snapshot
-    val liveByKey = live.associateBy(keyOf)
-    val trashedByKey = trashed.associateBy(keyOf)
+    if (snapshot === live || snapshot.isEmpty() || snapshot.all { idOf(it) < 0 }) return snapshot
+    // Albums and restore windows can be tiny compared to a 100k-item library.
+    // Only allocate entries for the keys we will actually return.
+    val wanted = snapshot.asSequence().filter { idOf(it) >= 0 }.map(keyOf).toHashSet()
+    val liveByKey = HashMap<String, T>(wanted.size)
+    for (item in live) {
+        val key = keyOf(item)
+        if (key in wanted) liveByKey[key] = item
+    }
+    val trashedByKey = if (fromTrash) {
+        val result = HashMap<String, T>()
+        for (item in trashed) {
+            val key = keyOf(item)
+            if (key in wanted && key !in liveByKey) result[key] = item
+        }
+        result
+    } else emptyMap()
     return snapshot.mapNotNull { item ->
         val key = keyOf(item)
         when {
@@ -59,9 +73,10 @@ internal fun <T> restoreViewerItems(
     keyOf: (T) -> String,
 ): List<T> {
     if (keys.isEmpty()) return emptyList()
-    val byKey = HashMap<String, T>(live.size + trashed.size)
-    trashed.forEach { byKey[keyOf(it)] = it }
-    live.forEach { byKey[keyOf(it)] = it }
+    val wanted = keys.toHashSet()
+    val byKey = HashMap<String, T>(wanted.size)
+    trashed.forEach { item -> keyOf(item).let { if (it in wanted) byKey[it] = item } }
+    live.forEach { item -> keyOf(item).let { if (it in wanted) byKey[it] = item } }
     val seen = HashSet<String>()
     return keys.mapNotNull { key -> byKey[key]?.takeIf { seen.add(key) } }
 }

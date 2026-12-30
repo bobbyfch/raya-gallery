@@ -1,6 +1,9 @@
 package com.limaraya.raya.data
 
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import org.junit.Assume.assumeNoException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,6 +70,32 @@ class TemporaryCacheTest {
         assertFalse(old.exists())
         assertTrue(fresh.exists())
         assertTrue(unknown.exists())
+    }
+
+    @Test fun symbolicRootDoesNotAllowPruningThroughNonSymbolicChildren() {
+        val now = 1_790_000_000_000L
+        val day = 86_400_000L
+        val target = tmp.newFolder("target")
+        val share = make(target, "share/raya_9fe18a2c.jpg", now - day)
+        val update = make(target, "updates/raya-gallery-1.0.0.apk", now - 8 * day)
+        val compression = make(target, "compress-114.webp", now - day)
+        val link = tmp.root.resolve("linked-cache").toPath()
+        try {
+            Files.createSymbolicLink(link, target.toPath())
+        } catch (error: UnsupportedOperationException) {
+            assumeNoException(error)
+        } catch (error: IOException) {
+            // Some developer platforms deny creation of a symbolic link.
+            assumeNoException(error)
+        } catch (error: SecurityException) {
+            assumeNoException(error)
+        }
+        try {
+            pruneTemporaryGalleryCache(link.toFile(), now)
+            for (keep in listOf(share, update, compression)) assertTrue(keep.path, keep.exists())
+        } finally {
+            Files.deleteIfExists(link)
+        }
     }
 
     private fun make(root: File, path: String, timestamp: Long): File =

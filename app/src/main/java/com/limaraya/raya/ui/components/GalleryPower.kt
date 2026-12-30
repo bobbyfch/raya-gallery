@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.limaraya.raya.data.galleryShouldConserve
 
 /** Observe actual OS signals; no polling, wake locks or new permission. */
 @Composable
@@ -31,7 +32,9 @@ internal fun rememberGalleryPowerSave(): Boolean {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 0) ?: 0
         val charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        return manager?.isPowerSaveMode == true || (!charging && level >= 0 && scale > 0 && level * 100L <= scale * 15L)
+        val thermal = runCatching { manager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE }
+            .getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+        return galleryShouldConserve(manager?.isPowerSaveMode == true, level, scale, charging, thermal)
     }
     var saving by remember(context) { mutableStateOf(conserving()) }
     DisposableEffect(context) {
@@ -45,8 +48,18 @@ internal fun rememberGalleryPowerSave(): Boolean {
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val thermalListener = PowerManager.OnThermalStatusChangedListener { saving = conserving() }
+        // API 29+, so available throughout Raya's Android 11+ support range.
+        // Some OEMs do not expose useful thermal signals; stay on the normal
+        // battery policy if registration is unsupported.
+        val observingThermal = manager != null && runCatching {
+            manager.addThermalStatusListener(context.mainExecutor, thermalListener)
+        }.isSuccess
         saving = conserving()
-        onDispose { context.unregisterReceiver(receiver) }
+        onDispose {
+            context.unregisterReceiver(receiver)
+            if (observingThermal) runCatching { manager?.removeThermalStatusListener(thermalListener) }
+        }
     }
     return saving
 }

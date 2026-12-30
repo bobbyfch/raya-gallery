@@ -1,10 +1,9 @@
 package com.limaraya.raya.feature.tools
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
-import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,13 +45,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.PriorityQueue
-import java.util.UUID
 
 private data class WallpaperSuggestion(val item: MediaItem, val fit: Float,
-                                       val lock: WallpaperZoneChoice, val home: WallpaperZoneChoice) {
-    fun choice(target: WallpaperTarget) = if (target == WallpaperTarget.Lock) lock else home
+                                       val lock: WallpaperZoneChoice, val home: WallpaperZoneChoice, val both: WallpaperZoneChoice) {
+    fun choice(target: WallpaperTarget) = when (target) {
+        WallpaperTarget.Lock -> lock
+        WallpaperTarget.Home -> home
+        WallpaperTarget.Both -> both
+    }
     fun score(target: WallpaperTarget) = fit - choice(target).zone.texture * .7f
 }
 
@@ -82,7 +83,8 @@ private suspend fun suggestWallpapers(context: Context, items: List<MediaItem>, 
             thumb.getPixels(pixels, 0, w, 0, 0, w, h)
             val lock = bestWallpaperZone(pixels, w, h, ratio, WallpaperTarget.Lock) ?: continue
             val home = bestWallpaperZone(pixels, w, h, ratio, WallpaperTarget.Home) ?: continue
-            result.add(WallpaperSuggestion(item, fit, lock, home))
+            val both = bestWallpaperZone(pixels, w, h, ratio, WallpaperTarget.Both) ?: continue
+            result.add(WallpaperSuggestion(item, fit, lock, home, both))
         } finally { thumb.recycle() }
     }
     result
@@ -107,38 +109,29 @@ private fun cropWallpaper(context: Context, item: MediaItem, ratio: Float, edge:
         val image = Bitmap.createBitmap(source, crop.x, crop.y, crop.width, crop.height)
         kept = image === source
         image
-    } catch (_: Exception) { null }
+    } catch (_: OutOfMemoryError) { null }
+    catch (_: Exception) { null }
     finally { if (!kept) source.recycle() }
 }
 
-private data class WallpaperCopy(val file: File, val uri: Uri)
-
-/** A separate metadata-free crop lives briefly in the existing scoped FileProvider cache. */
-private fun makeWallpaperCopy(context: Context, item: MediaItem, ratio: Float, offset: Float): WallpaperCopy? {
-    val image = cropWallpaper(context, item, ratio, WALLPAPER_EXPORT_EDGE, offset) ?: return null
-    var output: File? = null
-    return try {
-        val dir = File(context.cacheDir, "share/wallpaper").apply { mkdirs() }
-        val now = System.currentTimeMillis()
-        dir.listFiles()?.filter { it.name.startsWith("raya-wallpaper-") && now - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
-        val file = File(dir, "raya-wallpaper-${UUID.randomUUID()}.jpg")
-        output = file
-        file.outputStream().use { require(image.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
-        require(file.length() in 1..15_000_000L)
-        WallpaperCopy(file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
-    } catch (_: Exception) { output?.delete(); null }
-    finally { image.recycle() }
-}
-
-private suspend fun launchWallpaperChooser(
-    context: Context,
-    uri: Uri,
-    destination: WallpaperDestination,
-): Boolean {
-    // Tujuan yang dipilih pengguna dipasang langsung lewat flag resmi;
-    // intent crop sistem tidak membawa tujuan layar utama/kunci.
-    return com.limaraya.raya.ui.components.setWallpaperDirect(context, uri, destination)
-}
+/** Set the exact previewed crop, without staging a temporary file or decoding it twice. */
+private suspend fun installWallpaper(context: Context, image: Bitmap, target: WallpaperTarget): Boolean =
+    withContext(Dispatchers.IO) {
+        ensureActive()
+        val destination = when (target) {
+            WallpaperTarget.Lock -> WallpaperDestination.Lock
+            WallpaperTarget.Home -> WallpaperDestination.Home
+            WallpaperTarget.Both -> WallpaperDestination.Both
+        }
+        try {
+            val manager = WallpaperManager.getInstance(context)
+            if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) return@withContext false
+            manager.setBitmap(image, null, false, wallpaperDestinationFlags(destination)) != 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: OutOfMemoryError) { false }
+        catch (_: Exception) { false }
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,13 +168,21 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
     val chosen = ranked.firstOrNull { it.item.photoPickerIdentity() == selectedKey } ?: ranked.firstOrNull()
     LaunchedEffect(chosen?.item?.photoPickerIdentity()) { manualOffset = null }
     val alignment = manualOffset ?: chosen?.choice(target)?.alignment ?: .5f
-    val preview by produceState<Bitmap?>(null, chosen, ratio, alignment) {
-        value = null
+    val previewKey = chosen?.item?.photoPickerIdentity()?.let { WallpaperPreviewKey(it, ratio, alignment) }
+    val previewState by produceState<WallpaperPreview>(WallpaperPreview.Loading, previewKey) {
+        value = WallpaperPreview.Loading
         val item = chosen?.item ?: return@produceState
-        val image = withContext(Dispatchers.IO) { cropWallpaper(app, item, ratio, WALLPAPER_PREVIEW_EDGE, alignment) }
-        value = image
-        awaitDispose { image?.recycle() }
+        val key = previewKey ?: return@produceState
+        var image: Bitmap? = null
+        try {
+            // Keep ownership even if cancellation wins during dispatcher handoff.
+            withContext(Dispatchers.IO) { image = cropWallpaper(app, item, ratio, WALLPAPER_PREVIEW_EDGE, alignment) }
+            value = image?.let { WallpaperPreview.Ready(key, it) } ?: WallpaperPreview.Unavailable(key)
+            awaitDispose { }
+        } finally { image?.recycle() }
     }
+    val preview = (previewState as? WallpaperPreview.Ready)
+        ?.takeIf { it.key == previewKey && !it.bitmap.isRecycled }?.bitmap
     val colors = MaterialTheme.colorScheme
     val ready = chosen != null && preview != null && !busy
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() },
@@ -197,6 +198,7 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                 options = listOf(
                     WallpaperTarget.Lock to t("Lock screen", "Layar kunci"),
                     WallpaperTarget.Home to t("Home screen", "Layar utama"),
+                    WallpaperTarget.Both to t("Both", "Keduanya"),
                 ),
                 selected = target,
                 onSelect = { option -> target = option; manualOffset = null },
@@ -221,7 +223,18 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                 contentPadding = PaddingValues(vertical = 8.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PhoneWallpaperPreview(preview, ratio, target, chosen?.choice(target)?.zone?.luminance ?: .5f)
+                        if ((previewState as? WallpaperPreview.Unavailable)?.key == previewKey) {
+                            Text(t("This photo can't be previewed. Choose another.", "Foto ini tidak bisa dipratinjau. Pilih foto lain."),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        } else if (target == WallpaperTarget.Both) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                                listOf(WallpaperTarget.Lock, WallpaperTarget.Home).forEach { screen ->
+                                    PhoneWallpaperPreview(preview, ratio, screen,
+                                        chosen?.choice(target)?.zone?.luminance ?: .5f,
+                                        modifier = Modifier.weight(1f, fill = false))
+                                }
+                            }
+                        } else PhoneWallpaperPreview(preview, ratio, target, chosen?.choice(target)?.zone?.luminance ?: .5f)
                         val fitWidth = chosen?.item?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: ratio
                         if (kotlin.math.abs(fitWidth - ratio) > .03f) {
                             val across = fitWidth > ratio
@@ -287,29 +300,26 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                     val offset = alignment
                     busy = true
                     scope.launch {
-                        var copy: WallpaperCopy? = null
-                        var handedOff = false
+                        var crop: Bitmap? = null
+                        val destination = target
+                        message = null
                         fun live() = !latestReview && currentCheck(item) && latestItems.any { it.photoPickerIdentity() == item.photoPickerIdentity() }
                         try {
                             if (!live() || !pickerSourcesCurrent(app, listOf(item))) {
                                 message = t("Photo is no longer available.", "Foto tidak tersedia lagi.")
                                 return@launch
                             }
-                            withContext(Dispatchers.IO) { copy = makeWallpaperCopy(app, item, ratio, offset) }
-                            val output = copy
+                            withContext(Dispatchers.IO) { crop = cropWallpaper(app, item, ratio, WALLPAPER_EXPORT_EDGE, offset) }
+                            val output = crop
                             if (output == null || !live() || !pickerSourcesCurrent(app, listOf(item))) {
                                 message = t("Couldn't prepare this wallpaper.", "Wallpaper belum bisa disiapkan.")
                                 return@launch
                             }
-                            handedOff = launchWallpaperChooser(
-                                context, output.uri,
-                                if (target == WallpaperTarget.Lock) WallpaperDestination.Lock
-                                else WallpaperDestination.Home,
-                            )
-                            if (handedOff) onDismiss()
-                            else message = t("No wallpaper picker on this device.", "Pemilih wallpaper tidak tersedia.")
+                            if (installWallpaper(app, output, destination)) onDismiss()
+                            else message = t("Couldn't set wallpaper. Try the system wallpaper picker from the photo.",
+                                "Wallpaper tidak terpasang. Coba pemilih wallpaper sistem dari foto.")
                         } finally {
-                            if (!handedOff) copy?.file?.delete()
+                            crop?.recycle()
                             busy = false
                         }
                     }
@@ -320,12 +330,20 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
     }
 }
 
+private data class WallpaperPreviewKey(val photo: String, val ratio: Float, val alignment: Float)
+
+private sealed interface WallpaperPreview {
+    data object Loading : WallpaperPreview
+    data class Unavailable(val key: WallpaperPreviewKey) : WallpaperPreview
+    data class Ready(val key: WallpaperPreviewKey, val bitmap: Bitmap) : WallpaperPreview
+}
+
 @Composable
-private fun PhoneWallpaperPreview(bitmap: Bitmap?, ratio: Float, target: WallpaperTarget, luminance: Float) {
+private fun PhoneWallpaperPreview(bitmap: Bitmap?, ratio: Float, target: WallpaperTarget, luminance: Float, modifier: Modifier = Modifier) {
     val border = RoundedCornerShape(24.dp)
     val tint = if (luminance > .56f) Color.Black else Color.White
     val veil = if (luminance > .56f) Color.White.copy(alpha = .40f) else Color.Black.copy(alpha = .40f)
-    Box(Modifier.heightIn(max = 280.dp).widthIn(max = 180.dp).aspectRatio(ratio)
+    Box(modifier.heightIn(max = 280.dp).widthIn(max = 180.dp).aspectRatio(ratio)
         .clip(border).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .border(2.dp, MaterialTheme.colorScheme.outlineVariant, border)) {
         if (bitmap != null && !bitmap.isRecycled) Image(bitmap.asImageBitmap(), t("Wallpaper crop", "Potongan wallpaper"), Modifier.fillMaxSize())

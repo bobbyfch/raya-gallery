@@ -11,7 +11,7 @@ metrics have been measured by this repository change.
 
    `python3 scripts/generate-gallery-corpus.py /tmp/RayaSynthetic --count 10000`
 
-   Repeat in separate empty libraries with 1,000, 50,000 and 100,000 items. The 100-item corpus is for smoke tests
+   Repeat in separate empty libraries with 1,000, 5,000, 10,000, 25,000, 50,000 and 100,000 items. The 100-item corpus is for smoke tests
    only. Fixtures are distinct 96×96 PNGs split across folders of 1,000:
    they exercise enumeration, grouping, and scrolling at scale but are
    intentionally not representative of real camera decode cost or duplicate scanning.
@@ -27,12 +27,25 @@ metrics have been measured by this repository change.
    `ANDROID_SERIAL=SERIAL RAYA_QA_DEVICE=disposable bash scripts/benchmark-gallery-device.sh 10000 /tmp/raya-10k-run1`
 
    The script verifies the indexed PNG count and captures five process-cold
-   launch trials, frame counters, recent frame timings, and memory. It resets
+   launch trials by default, frame counters, recent frame timings, and memory. On a
+   disposable hardware QA device, set `RAYA_QA_COLD_TRIALS=20` and optionally
+   `RAYA_QA_HOT_TRIALS=20` to collect a larger sample. Hot trials are accepted
+   only when Android explicitly reports `HOT`; warm launch is not automatically
+   inferred from process state. It resets
    only per-app frame counters, not files or app data.
 4. Repeat at least three times for each corpus and device; include a small
    phone, large phone, tablet, and actual Poco F6 where available. Compare
    median and range of launch times, janky-frame ratio from gfxinfo, and memory
-   changes. Record dropped frames/blank tiles/errors observed in the journey.
+   changes. `summary.json` reports nearest-rank p50/p95/p99 of valid ADB
+   `TotalTime` observations and recent unflagged frame wall times
+   (`FrameCompleted - IntendedVsync`), plus OS-reported jank and sampled PSS.
+   For a previous run, regenerate the JSON with
+   `python3 scripts/summarize-gallery-benchmark.py /tmp/raya-10k-run1`.
+   The sample and rejection counts make small-sample tails and missing evidence
+   explicit; a five-trial p99 is only the sample maximum. This is not measured
+   Macrobenchmark frameOverrunMs, display presentation, or memory peak.
+   Use a controlled StartupMode.WARM Macrobenchmark for warm launch.
+   Record dropped frames/blank tiles/errors observed in the journey.
    Keep the raw files. Do not report a zero or improvement when a metric is
    unavailable. Treat PSS snapshots as sampled memory, not peak memory.
 
@@ -67,7 +80,7 @@ Dispatch it on main from Actions, choosing 100 items first to validate
 setup. It installs a release-equivalent APK with an ephemeral QA-only
 signature, grants media access on a disposable emulator, generates the
 selected corpus, requires exact MediaStore count and the actual Moments
-count in the UI hierarchy, then executes five startups and deterministic
+count in the UI hierarchy, then executes five process-cold startups by default and deterministic
 vertical scrolls. The optional visual smoke and extended editor suite add gesture, viewer and editor checks; these still do not establish battery usage or actual hardware performance. See the artifact
 for screenshots, indexed count, logs, raw frame/memory metrics. On a
 nonzero run, inspect the recorded diagnostics; no metrics are implied.
