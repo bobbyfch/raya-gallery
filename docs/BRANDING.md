@@ -30,3 +30,12 @@ The six-pair SVG above is generated from the launcher catalog. The README
 uses a separate social image. The obsolete 13-choice WebP has been retired.
 
 [Android resource qualifiers](https://developer.android.com/guide/topics/resources/providing-resources) · [Android adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) · [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3)
+
+## Profile avatars
+
+The five members and their five pets use a single original illustrated portrait
+family. Each WebP is 384 × 384 and framed for the circular profile surface;
+the member/pet slugs and theme suggestions are unchanged. The neutral You
+avatar uses the app's existing five-petal mark rather than a separate picture.
+The illustrations were generated for Raya and are not substitutes for
+Limaraya's canonical logo. Personal photo selection stays local.

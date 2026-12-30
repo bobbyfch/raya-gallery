@@ -1,6 +1,5 @@
 package com.limaraya.raya.feature.collections
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,7 +63,6 @@ import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.AvatarPickerSections
 import com.limaraya.raya.ui.components.PersonaAvatarCircle
 import com.limaraya.raya.ui.components.applyAvatar
-import com.limaraya.raya.ui.components.builtinAvatarDrawable
 import com.limaraya.raya.ui.components.currentAvatarIdentity
 import com.limaraya.raya.ui.components.matchColorToAvatar
 import com.limaraya.raya.ui.components.personaRingColor
@@ -146,12 +143,7 @@ private fun ProfileAvatarImage(state: ProfileState, size: Dp) {
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Image(
-                painter = painterResource(builtinAvatarDrawable(state.shownBuiltin, state.avatarMode)),
-                contentDescription = null,
-                modifier = Modifier.size(size),
-                contentScale = ContentScale.Crop,
-            )
+            PersonaAvatarCircle(currentAvatarIdentity(state.shownBuiltin), size, state.avatarMode)
         }
     }
 }
@@ -213,7 +205,7 @@ internal fun ProfileDrawerContent(
         ) {
             Box(
                 Modifier.size(52.dp).clip(CircleShape)
-                    .border(2.dp, personaRingColor(persona), CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .padding(2.dp),
                 contentAlignment = Alignment.Center,
             ) { ProfileAvatarImage(state, 48.dp) }
@@ -320,7 +312,7 @@ internal fun ProfileSettingsCard(
         ) {
             Box(
                 Modifier.size(64.dp).clip(CircleShape)
-                    .border(3.dp, personaRingColor(persona), CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .padding(3.dp),
                 contentAlignment = Alignment.Center,
             ) { ProfileAvatarImage(state, 58.dp) }
@@ -361,6 +353,7 @@ private fun ProfileEditDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var draftName by remember(state.name) { mutableStateOf(state.name) }
     // Draf pilihan; state tersimpan tidak disentuh sampai Simpan.
     var draftPersona by remember { mutableStateOf(persona) }
@@ -377,15 +370,18 @@ private fun ProfileEditDialog(
         withContext(Dispatchers.IO) { state.store.backupAvatarForEdit() }
     }
     fun cancel() {
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-            state.store.restoreAvatarBackup()
-            // Unggah menghapus penanda bawaan; kembalikan keadaan awal.
-            if (originalBuiltin != null) state.store.saveBuiltinAvatar(originalBuiltin)
-            else state.store.clearBuiltinAvatar()
+        if (saving) return
+        saving = true
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    state.store.restoreAvatarBackup()
+                    if (originalBuiltin != null) state.store.saveBuiltinAvatar(originalBuiltin)
+                    else state.store.clearBuiltinAvatar()
+                }
             }
+            onDismiss()
         }
-        onDismiss()
     }
     RayaPickerResultEffect("profile-avatar") { result ->
         val uri = result.uri ?: return@RayaPickerResultEffect
@@ -420,7 +416,7 @@ private fun ProfileEditDialog(
                 ) {
                     Box(
                         Modifier.size(48.dp).clip(CircleShape)
-                            .border(3.dp, personaRingColor(draftPersona), CircleShape)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -455,8 +451,7 @@ private fun ProfileEditDialog(
                     onPick = { picked, mode ->
                         draftPersona = picked
                         draftMode = mode
-                        draftOwnPhoto = picked == RayaPersona.You &&
-                            state.store.hasAvatar() && !photoRemoved
+                        draftOwnPhoto = false
                         if (picked == RayaPersona.You) matchColorPending = false
                     },
                     ownPhotoSelected = draftOwnPhoto,
@@ -524,7 +519,9 @@ private fun ProfileEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = !saving, onClick = {
+                if (saving) return@TextButton
+                saving = true
                 val picked = draftPersona
                 val mode = draftMode
                 val own = draftOwnPhoto
@@ -539,28 +536,30 @@ private fun ProfileEditDialog(
                     state.builtinSlug = picked.slug
                     if (removed) state.avatarVersion = 0
                 }
-                scope.launch(Dispatchers.IO) {
-                    runCatching {
-                    state.store.saveName(draftName)
-                    state.store.saveAvatarMode(mode)
-                    if (own) {
-                        state.store.clearBuiltinAvatar()
-                        state.store.savePersonaSlug(RayaPersona.You.slug)
-                    } else {
-                        if (removed) state.store.deleteAvatar()
-                        applyAvatar(context, picked)
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            state.store.saveName(draftName)
+                            state.store.saveAvatarMode(mode)
+                            if (own) {
+                                state.store.clearBuiltinAvatar()
+                                state.store.savePersonaSlug(RayaPersona.You.slug)
+                            } else {
+                                if (removed) state.store.deleteAvatar()
+                                applyAvatar(context, picked)
+                            }
+                            state.store.discardAvatarBackup()
+                        }
                     }
-                    state.store.discardAvatarBackup()
+                    if (matchColorPending && picked != RayaPersona.You) {
+                        matchColorToAvatar(context, picked, onAccent)
                     }
+                    onDismiss()
                 }
-                if (matchColorPending && picked != RayaPersona.You) {
-                    matchColorToAvatar(context, picked, onAccent)
-                }
-                onDismiss()
             }) { Text(t("Save", "Simpan")) }
         },
         dismissButton = {
-            TextButton(onClick = { cancel() }) { Text(t("Cancel", "Batal")) }
+            TextButton(enabled = !saving, onClick = { cancel() }) { Text(t("Cancel", "Batal")) }
         },
     )
 }

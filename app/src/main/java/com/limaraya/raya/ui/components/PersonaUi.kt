@@ -3,12 +3,13 @@ package com.limaraya.raya.ui.components
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,7 +89,7 @@ internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
 internal fun applyAvatar(context: Context, avatar: RayaPersona) {
     val store = ProfileStore(context.applicationContext)
     store.savePersonaSlug(avatar.slug)
-    if (avatar != RayaPersona.You) store.saveBuiltinAvatar(avatar.slug)
+    store.saveBuiltinAvatar(avatar.slug)
 }
 
 /**
@@ -126,35 +127,27 @@ internal fun matchColorToAvatar(
 internal fun currentAvatarIdentity(avatarSlug: String?): RayaPersona =
     deriveAvatarIdentity(avatarSlug)
 
-/** Warna latar lingkaran persona: seed Kala-nya dilembutkan di atas permukaan. */
+/** Portraits share one framing and the original Raya mark for the neutral avatar. */
 @Composable
-internal fun personaCircleColor(persona: RayaPersona): Color {
-    val seed = persona.suggestedAccent?.let { accentSeedArgb(it, 0L) }
-    return if (seed != null) Color(seed).copy(alpha = 0.22f)
-    else MaterialTheme.colorScheme.primaryContainer
-}
-
-@Composable
-internal fun PersonaAvatarCircle(persona: RayaPersona, size: androidx.compose.ui.unit.Dp, mode: AvatarMode = AvatarMode.Orang) {
+internal fun PersonaAvatarCircle(
+    persona: RayaPersona,
+    size: androidx.compose.ui.unit.Dp,
+    mode: AvatarMode = AvatarMode.Orang,
+) {
+    val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(personaCircleColor(persona)),
+        Modifier.size(size).clip(CircleShape)
+            .background(if (persona == RayaPersona.You) colors.primaryContainer else Color.White),
         contentAlignment = Alignment.Center,
     ) {
         if (persona == RayaPersona.You) {
-            // Bunga Limaraya lima kelopak sebagai figurine chibi 3D,
-            // sekeluarga avatar lain; bentuknya bunga resmi, tanpa ring.
-            Image(
-                painter = painterResource(R.drawable.avatar_you),
-                contentDescription = null,
-                modifier = Modifier.size(size),
-                contentScale = ContentScale.Crop,
-            )
+            FlowerMotif(Modifier.size(size * 0.52f), color = colors.onPrimaryContainer)
         } else {
             Image(
                 painter = painterResource(builtinAvatarDrawable(persona.slug, mode)),
                 contentDescription = null,
                 modifier = Modifier.size(size),
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
             )
         }
     }
@@ -192,7 +185,7 @@ internal fun AvatarPickerSections(
         }
         add(RayaPersona.You to selectedMode)
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+    Column(modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
         cells.chunked(3).forEach { rowCells ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 rowCells.forEach { (persona, mode) ->
@@ -230,8 +223,7 @@ private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
         modifier = Modifier.fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onPick)
-            .semantics { this.selected = selected }
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onPick)
             .padding(vertical = Bloom.fine),
     ) {
         Box(
@@ -239,7 +231,7 @@ private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (selected) Modifier.border(
-                        3.dp, MaterialTheme.colorScheme.primary, CircleShape,
+                        2.dp, MaterialTheme.colorScheme.primary, CircleShape,
                     ) else Modifier,
                 ),
             contentAlignment = Alignment.Center,
@@ -286,7 +278,7 @@ private fun AvatarChoiceTile(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.RadioButton) {
+            .selectable(selected = selected, role = Role.RadioButton) {
                 if (!selected) {
                     if (hapticsEnabled) haptics.performHapticFeedback(
                         hapticType(hapticIntensity, longPress = false))
@@ -294,7 +286,6 @@ private fun AvatarChoiceTile(
                 }
             }
             .semantics {
-                this.selected = selected
                 contentDescription = description
             }
             .padding(vertical = 4.dp),
@@ -318,22 +309,18 @@ private fun AvatarChoiceTile(
                         color = personaRingColor(persona),
                     )
                 }
-                val scale by animateFloatAsState(
-                    targetValue = 1f,
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    label = "avatarSelectScale",
-                )
                 Box(
-                    Modifier.size(circle).graphicsLayer {
-                        scaleX = scale; scaleY = scale
-                    }.clip(CircleShape).then(
-                        if (selected) Modifier.border(
-                            3.dp, personaRingColor(persona), CircleShape)
-                        else Modifier,
-                    ),
+                    Modifier.size(circle).clip(CircleShape)
+                        .border(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            CircleShape,
+                        )
+                        .padding(3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PersonaAvatarCircle(persona, circle, mode)
+                    PersonaAvatarCircle(persona, circle - 6.dp, mode)
                 }
             }
             if (selected) {

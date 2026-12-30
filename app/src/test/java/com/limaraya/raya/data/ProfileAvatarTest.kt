@@ -25,6 +25,7 @@ class ProfileAvatarTest {
             assertEquals("sarah", ProfileStore.normalizeBuiltinSlug(legacy))
         }
         assertEquals("sarah", ProfileStore.normalizeBuiltinSlug("sarah"))
+        assertEquals("you", ProfileStore.normalizeBuiltinSlug("you"))
         assertNull(ProfileStore.normalizeBuiltinSlug("ngawur"))
         assertNull(ProfileStore.normalizeBuiltinSlug(null))
     }

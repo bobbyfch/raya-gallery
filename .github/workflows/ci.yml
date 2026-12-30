@@ -80,3 +80,19 @@ jobs:
 
       - name: Verify bundled runtime license evidence
         run: python3 scripts/verify-bundled-runtime-evidence.py app/build/reports/raya-license-review/evidence/inventory.json
+
+  release-notes:
+    # Explicit opt-in, metadata only. The signed stable APK and its tag stay immutable.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[sync release notes]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Synchronize latest stable release description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/sync-release-notes.sh

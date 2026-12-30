@@ -1,15 +1,20 @@
 # Raya Gallery
 
-## v1.1.0 — Unreleased candidate
+## v1.1.1 — Avatar refresh
 
-- 🔎 Search RAW, screen recordings and small spelling mistakes. Hidden media stays outside search suggestions.
-- 🖼️ Convert or compress several photos at once, save reusable export settings and set wallpaper for Home, Lock or Both.
-- 🔋 Background scans take breaks when the device is hot; progress alerts stay quiet until needed.
-- 🎞️ PiP shows the video, not the gallery controls. Brightness returns to normal when leaving the viewer.
-- 🧹 Clear preview cache without deleting photos, edits, collections or presets.
-- 🌼 Collection tabs show their full names on small screens; collection, editing and settings dialogs use one scrollable body. Photo details have more space for the date and filename on narrow screens.
+- 🌼 New illustrated Limaraya avatars, matching pets and the original Raya flower.
+- 👤 A clearer avatar picker; keep your chosen portrait, name and theme independent.
 
-Stable 1.0.4 stays available until the candidate is verified and publication approved.
+## v1.1.0 — A smarter gallery
+
+- 🔎 Find RAW photos and screen recordings; search handles small typos.
+- 🖼️ Convert or compress photos in batches, reuse export settings, and set Home or Lock screen wallpapers.
+- 🔋 Background scans pause when your phone gets hot, with quieter progress notifications.
+- 🎞️ Keep watching in picture-in-picture; brightness resets when you leave the viewer.
+- 🧹 Clear preview cache without removing photos, edits, collections or presets.
+- 🌼 Easier-to-read collection tabs, scrollable dialogs and more room for photo details.
+
+Install over your existing official version to keep your settings and collections.
 
 ## v1.0.4 — Glass navigation
 

@@ -39,7 +39,7 @@ internal class ProfileStore(context: Context) {
 
         /** Slug tersimpan -> slug yang ditawarkan; slug lama -> Sarah. */
         fun normalizeBuiltinSlug(slug: String?): String? = when {
-            slug in BUILTIN_AVATARS -> slug
+            slug in BUILTIN_AVATARS || slug == RayaPersona.You.slug -> slug
             slug == "bobby" || slug in LEGACY_AVATARS -> DEFAULT_BUILTIN
             else -> null
         }
