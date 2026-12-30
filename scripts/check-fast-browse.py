@@ -193,6 +193,19 @@ assert all(name not in active for name in ("GalleryGlassHost", "galleryGlassSour
 assert 'val galleryGlassMode:' not in prefs
 assert 'implementation(libs.kyant.backdrop)' not in (root.parents[6] / "app/build.gradle.kts").read_text()
 
+# Navigation and selection share one opaque surface through system insets.
+bottom_bar = (root / "ui/components/BottomBar.kt").read_text()
+dock = bottom_bar.split("private fun DockedActionBar(", 1)[1].split("fun RegisterSelection(", 1)[0]
+assert "modifier.fillMaxWidth().background(palette.surface)" in dock
+assert "rayaBarGlass" not in dock and "palette.surface.copy(" not in dock
+assert ".rayaGlassSource()" not in main
+assert "rememberHazeState(" not in (root / "ui/theme/Theme.kt").read_text()
+auto = (root / "feature/collections/AutoCollections.kt").read_text()
+enqueue = auto.split("fun enqueue(context:", 1)[1].split("private fun enqueueInternal(", 1)[0]
+assert "restartQueued" not in enqueue
+assert "aiReviewProgress(progress, scanned + unreadableCount, total)" in ai_sheet
+assert "var selected by remember {" in ai_sheet and "var index by remember(items)" in ai_sheet
+
 # Startup path: query starts before first composition, no artificial
 # delay, no redundant resume scan, first chunk paints before full load.
 assert "vm.requestInitialLoad()" in main and "delay(100)" not in main

@@ -19,6 +19,35 @@ class GalleryToolStateTest {
             ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Uncertain, "OpenAI")).badgeObservation())
     }
 
+    @Test fun firstMeasuredTotalAndCompletionBypassProgressThrottle() {
+        val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val initial = com.limaraya.raya.feature.collections.AutoScanProgress(ai, 0, 0)
+        val known = initial.copy(processed = 2445, total = 5027)
+        assertTrue(com.limaraya.raya.feature.collections.shouldPublishScanProgress(null, 0, initial))
+        assertTrue(com.limaraya.raya.feature.collections.shouldPublishScanProgress(initial, 10, known))
+        assertFalse(com.limaraya.raya.feature.collections.shouldPublishScanProgress(known, 10,
+            known.copy(processed = 2446)))
+        assertTrue(com.limaraya.raya.feature.collections.shouldPublishScanProgress(known, 1000,
+            known.copy(processed = 2446)))
+        assertTrue(com.limaraya.raya.feature.collections.shouldPublishScanProgress(known, 10,
+            known.copy(processed = 5027)))
+    }
+
+    @Test fun aiReviewNeverDisplaysZeroOfZeroOverCachedInventory() {
+        val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
+        val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
+        val initial = com.limaraya.raya.feature.collections.AutoScanProgress(ai, 0, 0)
+        val review = { p: com.limaraya.raya.feature.collections.AutoScanProgress?, count: Int, total: Int ->
+            com.limaraya.raya.feature.collections.aiReviewProgress(p, count, total)
+        }
+        assertEquals(null, review(initial, 0, 0))
+        assertEquals(initial.copy(processed = 2451, total = 5027), review(initial, 2451, 5027))
+        assertEquals(2451, review(initial.copy(processed = 2400, total = 5027), 2451, 5027)?.processed)
+        assertEquals(2500, review(initial.copy(processed = 2500, total = 5027), 2451, 5027)?.processed)
+        assertEquals(2451, review(initial.copy(processed = 4000, total = 8000), 2451, 5027)?.processed)
+        assertEquals(2451, review(initial.copy(phase = smart, processed = 4000, total = 5027), 2451, 5027)?.processed)
+    }
+
     @Test fun scanBudgetProtectsBrowsingAndOnlyRunsDemandedPhase() {
         val ai = com.limaraya.raya.feature.collections.AutoScanPhase.Ai
         val smart = com.limaraya.raya.feature.collections.AutoScanPhase.Smart
@@ -43,6 +72,8 @@ class GalleryToolStateTest {
         val current = budget.enter(smart)
         try {
             budget.leave(old)
+            assertTrue(budget.reviewing(smart))
+            assertFalse(budget.reviewing(ai))
             assertTrue(budget.allows(smart, false))
             assertFalse(budget.allows(ai, false))
             assertTrue(budget.permit.tryLock())

@@ -89,6 +89,7 @@ internal object AutoScanBudget {
     @Synchronized fun leave(token: Any) {
         if (demand?.first === token) demand = null
     }
+    fun reviewing(phase: AutoScanPhase): Boolean = reviewHostActive && demand?.second == phase
     fun allows(phase: AutoScanPhase, powerSave: Boolean) =
         scanAllowed(phase, appVisible, if (reviewHostActive) demand?.second else null, powerSave)
 }
@@ -102,6 +103,21 @@ internal data class AutoScanProgress(
     val total: Int,
     val skipped: Int = 0,
 )
+
+/** Initial inventory and completion are state transitions, not routine ticks. */
+internal fun shouldPublishScanProgress(previous: AutoScanProgress?, elapsedMs: Long,
+    next: AutoScanProgress): Boolean =
+    previous == null || previous.total != next.total || elapsedMs >= 1_000L ||
+        next.processed == next.total
+
+/** Unknown or stale worker totals must not replace the visible inventory count. */
+internal fun aiReviewProgress(worker: AutoScanProgress?, checked: Int, total: Int): AutoScanProgress? {
+    if (total <= 0) return null
+    val cached = checked.coerceIn(0, total)
+    val current = worker?.takeIf { it.phase == AutoScanPhase.Ai && it.total == total }
+    return AutoScanProgress(AutoScanPhase.Ai,
+        maxOf(cached, current?.processed?.coerceIn(0, total) ?: 0), total)
+}
 
 internal object AutoCollectionsState {
     // Separate progress prevents one scan hiding or clearing the other.
@@ -280,7 +296,8 @@ internal object AutoCollections {
     /** A screen-specific request is explicit; passive refreshes obey preferences. */
     fun enqueue(context: Context, only: AutoScanPhase? = null) {
         if (isPaused(context)) return
-        enqueueInternal(context, only, 0, explicit = only != null, restartQueued = only != null)
+        // Opening a review must not cancel an existing pending/backoff work request.
+        enqueueInternal(context, only, 0, explicit = only != null)
     }
 
     private fun enqueueInternal(context: Context, only: AutoScanPhase?,
@@ -387,8 +404,10 @@ class AutoCollectionsWorker(
     private var lastNotificationMs = 0L
     private var sliceStartedMs = 0L
     private var lastProgressMs = 0L
+    private var lastProgress: AutoScanProgress? = null
     private var lastPowerCheckMs = -1_000L
     private var powerSave = false
+    private var backgroundScanRequested = false
     private var permitAcquired = false
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
@@ -402,8 +421,9 @@ class AutoCollectionsWorker(
         return try {
             val prefs = PrefsStore(context).prefs.first()
             I18n.mode = prefs.settings.language
+            backgroundScanRequested = explicit || prefs.settings.autoCollectionsEnabled
             if (AutoCollections.isPaused(context) ||
-                (!explicit && !prefs.settings.autoCollectionsEnabled)) {
+                (!backgroundScanRequested && (only == null || !AutoScanBudget.reviewing(only)))) {
                 only?.let { AutoCollectionsState.update(it, id, AutoScanStatus.Idle) }
                 return Result.success()
             }
@@ -470,7 +490,9 @@ class AutoCollectionsWorker(
             powerSave = applicationContext.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
             lastPowerCheckMs = now
         }
-        return !AutoCollectionsState.paused.value && AutoScanBudget.allows(phase, powerSave)
+        return !AutoCollectionsState.paused.value &&
+            (backgroundScanRequested || AutoScanBudget.reviewing(phase)) &&
+            AutoScanBudget.allows(phase, powerSave)
     }
 
     private suspend fun pace(phase: AutoScanPhase, processed: Int) {
@@ -484,8 +506,9 @@ class AutoCollectionsWorker(
 
     private suspend fun publish(progress: AutoScanProgress) {
         val tick = SystemClock.elapsedRealtime()
-        if (lastProgressMs != 0L && tick - lastProgressMs < 1_000L &&
-            progress.processed != progress.total) return
+        val totalChanged = lastProgress?.total != progress.total
+        if (!shouldPublishScanProgress(lastProgress, tick - lastProgressMs, progress)) return
+        lastProgress = progress
         lastProgressMs = tick
         AutoCollectionsState.report(progress.phase, id, progress)
         if (!foregroundAttempted) {
@@ -500,7 +523,7 @@ class AutoCollectionsWorker(
             }
         }
         val now = SystemClock.elapsedRealtime()
-        if (foregroundStarted && (now - lastNotificationMs >= 1_000L ||
+        if (foregroundStarted && (totalChanged || now - lastNotificationMs >= 1_000L ||
                 progress.processed == progress.total)) {
             val info = foregroundInfo(progress)
             try {

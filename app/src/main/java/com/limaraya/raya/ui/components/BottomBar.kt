@@ -16,7 +16,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -833,33 +832,11 @@ private fun DockedActionBar(
     opaque: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // Bar rata tepi ala X + glass Haze: full-width menempel bawah,
-    // garis rambut pemisah di atas, konten scroll di belakangnya dan
-    // terlihat terblur lewat glass. Kontras tinggi = permukaan opak
-    // tanpa glass. Reserved height satu sumber bottomChromeHeight,
-    // jadi grid inset dan scrub konsisten. Inset gesture sistem ikut
-    // tertutup glass, bukan strip kosong di bawah bar.
+    // Match the route surface through the gesture inset; never sample media
+    // or blend a light backdrop into dark navigation chrome.
     val palette = MaterialTheme.colorScheme
-    val dark = palette.surface.luminance() < 0.5f
-    // Bar seleksi selalu opak: rute detail tidak mendaftarkan sumber
-    // Haze, jadi glass di sana transparan total dan label aksi hilang
-    // di atas foto (screenshot Bobby 27 Des 2026). Navigasi tetap glass.
-    val glassActive = !highContrast && !opaque && LocalRayaHazeState.current != null
     Column(
-        modifier.fillMaxWidth()
-            .then(
-                when {
-                    highContrast || opaque -> Modifier.background(palette.surface)
-                    // Glass menggambar backdrop terblur + tint permukaan;
-                    // latar alpha di atasnya akan mematikan efeknya.
-                    glassActive -> Modifier.rayaBarGlass(enabled = true)
-                    else -> Modifier.background(
-                        palette.surface.copy(
-                            alpha = if (dark) Bloom.chromeAlphaDark else Bloom.chromeAlpha,
-                        ),
-                    )
-                },
-            ),
+        modifier.fillMaxWidth().background(palette.surface),
     ) {
         if (highContrast || opaque) HorizontalDivider(
             thickness = 0.5.dp,

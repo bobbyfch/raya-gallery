@@ -93,7 +93,8 @@ internal fun AiCollectionsContent(
     // di main thread tiap recomposition/checkpoint.
     var index by remember(items) { mutableStateOf<AiIndex<MediaItem>?>(null) }
     // Kunci sumber terpilih: provider huruf kecil, "" = tak diketahui.
-    var selected by remember(items) { mutableStateOf<String?>(null) }
+    // The visible index still resets on scope changes; only the group key survives.
+    var selected by remember { mutableStateOf<String?>(null) }
     val progress by AutoCollectionsState.aiProgress.collectAsState()
     val status by AutoCollectionsState.aiStatus.collectAsState()
     val aiVersion by AutoCollectionsState.aiVersion.collectAsState()
@@ -104,10 +105,7 @@ internal fun AiCollectionsContent(
         val token = AutoScanBudget.enter(AutoScanPhase.Ai)
         onDispose { AutoScanBudget.leave(token) }
     }
-    LaunchedEffect(Unit) {
-        AutoCollections.enqueue(context, AutoScanPhase.Ai)
-        AutoCollections.schedulePeriodic(context)
-    }
+    LaunchedEffect(Unit) { AutoCollections.schedulePeriodic(context) }
     LaunchedEffect(items, aiVersion) {
         index = try { AiCollectionsCache.index(context, items) }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -123,6 +121,11 @@ internal fun AiCollectionsContent(
     val total = index?.total ?: 0
     val scanned = index?.scanned ?: 0
     val unreadableCount = index?.unreadable ?: 0
+    // A completed visible index needs no new scan merely because its tab opened.
+    val needsScan = index != null && scanned + unreadableCount < total
+    LaunchedEffect(needsScan) {
+        if (needsScan) AutoCollections.enqueue(context, AutoScanPhase.Ai)
+    }
     // Satu baris per sumber, total gabungan semua aksi; aksi jadi
     // filter di dalam detail, bukan baris dobel di daftar.
     val groups = index?.groups.orEmpty()
@@ -188,14 +191,13 @@ internal fun AiCollectionsContent(
                         }
                     }
                     if (active) {
-                        val p = progress
+                        val p = aiReviewProgress(progress, scanned + unreadableCount, total)
                         CollectionProgressPanel(
                             title = t("Grouping AI sources…", "Mengelompokkan Sumber AI…"),
-                            detail = t(
-                                "${p?.processed ?: scanned} of ${p?.total ?: total} files",
-                                "${p?.processed ?: scanned} dari ${p?.total ?: total} file"),
-                            fraction = if (p == null || p.total == 0) null
-                                else p.processed.toFloat() / p.total,
+                            detail = if (p == null) t("Preparing…", "Menyiapkan…") else t(
+                                "${p.processed} of ${p.total} files",
+                                "${p.processed} dari ${p.total} file"),
+                            fraction = p?.let { it.processed.toFloat() / it.total },
                             cancelText = t("Pause", "Jeda"),
                         ) { AutoCollections.pause(context) }
                     }

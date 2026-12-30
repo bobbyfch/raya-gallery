@@ -1,5 +1,11 @@
 # Raya Gallery
 
+## v1.0.3 — Scan progress & navigation
+
+- 🌼 Opening AI sources keeps the existing scan instead of restarting it.
+- 🏷️ Progress shows the actual checked file count, including saved results.
+- 🌙 Bottom navigation stays solid and follows the light or dark theme.
+
 ## v1.0.2 — Smoother browsing
 
 - 🌼 AI and Cleanup take turns and resume their saved progress.

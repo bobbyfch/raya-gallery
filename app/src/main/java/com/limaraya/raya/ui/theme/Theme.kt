@@ -356,7 +356,6 @@ fun RayaTheme(
     // mengalah. MotionScheme expressive hanya saat gerak Penuh; Ringan
     // dan Mati (termasuk reduce-motion sistem) memakai standard agar
     // komponen Material bawaan ikut tenang.
-    val hazeState = dev.chrisbanes.haze.rememberHazeState()
     MaterialExpressiveTheme(
         colorScheme = finalColors,
         shapes = RayaShapes,
@@ -371,7 +370,6 @@ fun RayaTheme(
             LocalContentColor provides finalColors.onBackground,
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
-            com.limaraya.raya.ui.components.LocalRayaHazeState provides hazeState,
             content = content,
         )
     }
