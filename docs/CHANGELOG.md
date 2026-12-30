@@ -1,5 +1,10 @@
 # Raya Gallery
 
+## v1.0.4 — Glass navigation
+
+- 🌙 Liquid glass is back with a darker, readable night appearance.
+- 🌼 Selection and high-contrast controls stay solid; scan progress improvements remain.
+
 ## v1.0.3 — Scan progress & navigation
 
 - 🌼 Opening AI sources keeps the existing scan instead of restarting it.

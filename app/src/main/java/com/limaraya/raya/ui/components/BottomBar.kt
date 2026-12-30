@@ -260,6 +260,7 @@ fun RayaBottomBar(
     highContrast: Boolean = false,
     showLabels: Boolean = true,
     toolsBusy: Boolean = false,
+    glassEnabled: Boolean = false,
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
@@ -272,7 +273,7 @@ fun RayaBottomBar(
     val fontScale = effectiveChromeFontScale()
     val height = bottomChromeHeight(largeTargets, showLabels || mode == BottomBarMode.Seleksi, fontScale)
     DockedActionBar(modifier = modifier, height = height, highContrast = highContrast,
-        opaque = mode == BottomBarMode.Seleksi) {
+        opaque = mode == BottomBarMode.Seleksi, glassEnabled = glassEnabled) {
         AnimatedContent(
             targetState = mode,
             transitionSpec = {
@@ -830,13 +831,18 @@ private fun DockedActionBar(
     height: Dp,
     highContrast: Boolean = false,
     opaque: Boolean = false,
+    glassEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // Match the route surface through the gesture inset; never sample media
-    // or blend a light backdrop into dark navigation chrome.
+    // Normal navigation keeps the 1.0 glass and its full-width inset.
+    // Selection, high contrast and routes without a source use solid chrome.
     val palette = MaterialTheme.colorScheme
+    val glassActive = glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null
     Column(
-        modifier.fillMaxWidth().background(palette.surface),
+        modifier.fillMaxWidth().then(
+            if (glassActive) Modifier.rayaBarGlass(enabled = true)
+            else Modifier.background(palette.surface),
+        ),
     ) {
         if (highContrast || opaque) HorizontalDivider(
             thickness = 0.5.dp,

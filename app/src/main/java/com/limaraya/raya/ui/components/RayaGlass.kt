@@ -13,6 +13,7 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeSourceRetention
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassDefaults
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
@@ -40,8 +41,8 @@ internal fun Modifier.rayaGlassSource(): Modifier {
 
 /**
  * Glass rata tepi untuk bar bawah. Tanpa sumber terdaftar (rute tanpa
- * konten terdaftar, kontras tinggi) pemanggil memakai latar translusen
- * biasa dengan geometri yang sama, jadi tidak ada lompatan layout.
+ * konten terdaftar, kontras tinggi) pemanggil memakai permukaan solid
+ * dengan geometri yang sama, jadi tidak ada lompatan layout.
  */
 @Composable
 internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
@@ -54,15 +55,28 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
             // Bar rata tepi ala X: sudut nol, tepi keras, tanpa outline
             // melayang. Garis rambut di atas bar digambar terpisah.
             shape(RoundedCornerShape(0.dp))
-            // Nilai standar GlassStyle.regular (blur 20dp, refraksi
-            // tepi 20dp) dibiarkan; yang membunuh rasa glass kemarin
-            // tint 0,90. Tint permukaan rendah ala standar liquid
-            // glass, tanpa rim/border putih (vonis Bobby 28 Des).
-            edgeSoftness(1.dp)
+            // Retain refraction/blur and tune the light/dark palette. Dark
+            // grading must follow Raya's palette even when system appearance
+            // is light; don't let bright media or the ambient lift wash it out.
+            edgeSoftness(0.dp)
             edgeOutline(Color.Transparent, 0.dp)
             rimHighlight(0f, 0.dp, 0f)
             backgroundColor(surface)
-            tint(surface.copy(alpha = if (dark) 0.55f else 0.65f))
+            fallbackColor(surface)
+            if (dark) {
+                contrast(-0.31f)
+                whitePoint(-0.23f)
+                chromaMultiplier(1.25f)
+                ambientResponse(0f)
+                specularIntensity(0.12f)
+            } else {
+                contrast(GlassDefaults.contrast)
+                whitePoint(GlassDefaults.whitePoint)
+                chromaMultiplier(GlassDefaults.chromaMultiplier)
+                ambientResponse(GlassDefaults.ambientResponse)
+                specularIntensity(GlassDefaults.specularIntensity)
+            }
+            tint(surface.copy(alpha = if (dark) 0.84f else 0.74f))
         }
     }
     return this.hazeGlass(

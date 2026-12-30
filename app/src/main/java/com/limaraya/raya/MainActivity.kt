@@ -202,6 +202,7 @@ import com.limaraya.raya.feature.collections.BatchFileSession
 import com.limaraya.raya.feature.collections.SelectionTransferSession
 import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
+import com.limaraya.raya.ui.components.rayaGlassSource
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -1781,11 +1782,14 @@ private fun RayaApp(
                             if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP else 0
                         val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
                         val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
+                        val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&
+                            vmSelected.isEmpty() && !prefs.settings.highContrast
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
                                 .then(if (railOnly) Modifier.navigationBarsPadding() else Modifier)
+                                .then(if (homeGlassEnabled) Modifier.rayaGlassSource() else Modifier)
                                 .homeTabSwipe(
                                     enabled = prefs.settings.swipeBetweenTabs && atHome && !hasTransientPanel && !reviewingMediaScope && incoming == null &&
                                         vmSelected.isEmpty() && !hideTabNavigation &&
@@ -2018,6 +2022,7 @@ private fun RayaApp(
                             highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
                             toolsBusy = toolsBusy,
+                            glassEnabled = homeGlassEnabled,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )

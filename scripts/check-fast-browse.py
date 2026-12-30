@@ -193,13 +193,45 @@ assert all(name not in active for name in ("GalleryGlassHost", "galleryGlassSour
 assert 'val galleryGlassMode:' not in prefs
 assert 'implementation(libs.kyant.backdrop)' not in (root.parents[6] / "app/build.gradle.kts").read_text()
 
-# Navigation and selection share one opaque surface through system insets.
+# Restore 1.0's single dock glass without sampling for selection/rail/high contrast.
 bottom_bar = (root / "ui/components/BottomBar.kt").read_text()
 dock = bottom_bar.split("private fun DockedActionBar(", 1)[1].split("fun RegisterSelection(", 1)[0]
-assert "modifier.fillMaxWidth().background(palette.surface)" in dock
-assert "rayaBarGlass" not in dock and "palette.surface.copy(" not in dock
-assert ".rayaGlassSource()" not in main
-assert "rememberHazeState(" not in (root / "ui/theme/Theme.kt").read_text()
+assert "glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null" in dock
+assert "if (glassActive) Modifier.rayaBarGlass(enabled = true)" in dock
+assert "else Modifier.background(palette.surface)" in dock
+assert "Spacer(Modifier.navigationBarsPadding())" in dock
+assert "opaque = mode == BottomBarMode.Seleksi" in bottom_bar
+assert "DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale()), opaque = true)" in bottom_bar
+assert "val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&" in main
+assert "vmSelected.isEmpty() && !prefs.settings.highContrast" in main
+assert ".then(if (homeGlassEnabled) Modifier.rayaGlassSource() else Modifier)" in main
+assert "glassEnabled = homeGlassEnabled" in main
+assert "rememberHazeState(" in (root / "ui/theme/Theme.kt").read_text()
+glass = (root / "ui/components/RayaGlass.kt").read_text()
+assert "fallbackColor(surface)" in glass and "backgroundColor(surface)" in glass
+assert "HazeSourceRetention.ClearWhenUnavailable" in glass
+assert "ambientResponse(0f)" in glass and "whitePoint(-0.23f)" in glass
+assert "if (dark) 0.84f else 0.74f" in glass
+assert "whitePoint(GlassDefaults.whitePoint)" in glass
+# Reference sRGB tint calculation only (not GPU output). Check normal and
+# monochrome neutral foregrounds against adversarial black/white photos.
+def srgb_lum(rgb):
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+    return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+def reference_tint_contrast(surface, foreground, tint, backdrop):
+    bg = [(s * tint + backdrop * (1 - tint)) / 255 for s in surface]
+    lum = sorted((srgb_lum(bg), srgb_lum([c / 255 for c in foreground])))
+    return (lum[1] + 0.05) / (lum[0] + 0.05)
+
+for surface, foreground, tint, backdrop in (
+    ((17, 19, 24), (167, 175, 188), 0.84, 255),
+    ((0, 0, 0), (167, 175, 188), 0.84, 255),
+    ((18, 18, 18), (202, 202, 202), 0.84, 255),
+    ((255, 255, 255), (64, 71, 80), 0.74, 0),
+    ((250, 250, 250), (68, 68, 68), 0.74, 0),
+):
+    assert reference_tint_contrast(surface, foreground, tint, backdrop) >= 4.5
 auto = (root / "feature/collections/AutoCollections.kt").read_text()
 enqueue = auto.split("fun enqueue(context:", 1)[1].split("private fun enqueueInternal(", 1)[0]
 assert "restartQueued" not in enqueue
