@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -161,7 +158,7 @@ fun BatchFileEditDialog(
         onDismissRequest = ::close,
         title = { Text(t("Batch file edits", "Edit file sekaligus")) },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val completed = result
                 if (completed != null) {

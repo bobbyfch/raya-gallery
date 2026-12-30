@@ -3,8 +3,6 @@ package com.limaraya.raya.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -75,7 +73,7 @@ private fun MetadataCopiesDialogContent(
         title = { Text(t("Remove metadata", "Bersihkan metadata")) },
         text = {
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when {

@@ -12,6 +12,7 @@ Menjaga perbaikan yang tidak terlihat lint:
 - Route tidak boleh di-push tanpa dedupe key.
 """
 import pathlib
+import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -49,6 +50,24 @@ if "backStack.add(" in main:
 editor = read("app/src/main/java/com/limaraya/raya/feature/editor/EditorScreen.kt")
 if "isLenient = false" not in editor:
     failed.append("EditorScreen: parse DATE_TAKEN harus strict")
+
+# Shared alert/dialog wrappers already own vertical scrolling. A plain body
+# Column with its own verticalScroll is measured with infinite max height
+# (actual 320dp emulator crash). Forbid this shape across both wrappers,
+# including the common text = if (...) ... { { Column(...) } } variant.
+# Bounded lazy lists remain intentional, but direct static bodies never nest.
+source_root = root / "app/src/main/java/com/limaraya/raya"
+dialog_body = re.compile(
+    r"(?:text|message)\s*=\s*(?:if\s*\([^\n]*\)\s*null\s*else\s*)?\{\s*(?:\{\s*)?"
+    r"Column\(\s*(?:modifier\s*=\s*)?Modifier[^\n,{}]*\.verticalScroll\(",
+)
+for path in source_root.rglob("*.kt"):
+    candidate = path.read_text(encoding="utf-8")
+    for match in dialog_body.finditer(candidate):
+        previous = candidate[:match.start()]
+        owner = max(previous.rfind("RayaAlertDialog("), previous.rfind("RayaDialog("))
+        if owner >= 0 and len(previous) - owner < 1600:
+            failed.append(f"{path.name}: dialog body nests verticalScroll at line {candidate.count(chr(10), 0, match.start())+1}")
 
 if failed:
     print("\n".join(failed))

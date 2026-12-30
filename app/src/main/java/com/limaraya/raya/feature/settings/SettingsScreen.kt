@@ -53,7 +53,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1294,7 +1293,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             onDismissRequest = { showCrashReport = false },
             title = { Text(t("Crash report", "Laporan crash")) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth()) {
                     Text(
                         t("Stored only on this device. Share it only if you want help diagnosing.",
                             "Tersimpan hanya di perangkat ini. Bagikan hanya bila kamu ingin dibantu memeriksa."),
@@ -1694,7 +1693,7 @@ private fun <T> CompactChoiceRow(
             onDismissRequest = { expanded = false },
             title = { Text(title) },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+                Column(Modifier.fillMaxWidth()
                     .selectableGroup()) {
                     values.forEach { (value, label) ->
                         Row(

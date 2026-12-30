@@ -1176,7 +1176,7 @@ private fun FileActionDialog(
         }) },
         text = if (action == FileInfoAction.Today) null else {
             {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup(),
+                Column(Modifier.fillMaxWidth().selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (action == FileInfoAction.MoveCopy) {
                         albums.filterNot { it.bucketId == item.bucketId }.forEach { album ->

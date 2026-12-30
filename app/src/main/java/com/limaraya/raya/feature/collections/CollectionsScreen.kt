@@ -24,7 +24,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.EmptyState
@@ -1803,7 +1802,7 @@ private fun YouPersonalizationDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Customize You", "Atur tampilan Kamu")) },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
                 Text(t("Layout", "Tata letak"), style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2210,7 +2209,7 @@ private fun CollectionNameDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (collection == null) t("New collection", "Koleksi baru") else t("Collection details", "Detail koleksi")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 OutlinedTextField(value, { if (it.length <= 64) value = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     enabled = !busy, isError = duplicate || invalid, label = { Text(t("Name", "Nama")) },

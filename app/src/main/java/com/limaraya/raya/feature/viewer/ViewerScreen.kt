@@ -2883,7 +2883,7 @@ private fun VideoPage(
             title = { Text(t("Audio and subtitles", "Audio dan subtitle")) },
             text = {
                 Column(
-                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     val embedded = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }

@@ -7,8 +7,7 @@ import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.uris
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,7 +86,7 @@ internal fun BatchToneDialog(
         title = { Text(t("Paste tone", "Tempel tone")) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (tone == null) {

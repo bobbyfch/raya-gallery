@@ -503,6 +503,11 @@ def run_layout(out, name, focused=False):
         reporter.tap("Regular collection", "Koleksi biasa")
         reporter.capture("05b-collection-name", "Name", "Nama")
         reporter.back()
+        # Exercise the second form affected by the same scroll ownership bug.
+        reporter.tap("New collection", "Koleksi baru")
+        reporter.tap("Smart album", "Album pintar")
+        reporter.capture("05b-smart-album-rule", "Search rule", "Filter pencarian")
+        reporter.back()
         reporter.tap("Collections", "Koleksi")
         reporter.capture("05-collections-root", "Favorites", "Favorit")
         # Backup lives in the profile drawer -> Device & about, not in a

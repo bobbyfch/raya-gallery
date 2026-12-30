@@ -71,7 +71,11 @@ internal fun Modifier.rayaScrollCue(scroll: ScrollState, color: Color): Modifier
     }
 }
 
-/** Drop-in styling for simple dialogs. Existing slots and window behavior are retained. */
+/** Shared dialog with one bounded vertical scroll owner.
+ * Supply plain Column/Row content to [text]; do not add another verticalScroll
+ * to the body. Horizontal strips and deliberately bounded lazy pickers can
+ * still scroll independently. The outer body already handles short windows.
+ */
 @Composable
 internal fun RayaAlertDialog(
     onDismissRequest: () -> Unit,
