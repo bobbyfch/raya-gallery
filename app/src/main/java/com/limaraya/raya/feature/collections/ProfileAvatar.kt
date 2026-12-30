@@ -195,11 +195,11 @@ internal fun ProfileDrawerContent(
     val persona = currentAvatarIdentity(
         avatarSlug = if (state.ownPhoto) null else state.shownBuiltin,
     )
-    Box(Modifier.fillMaxSize()) {
+    // The theme action occupies its own footer, never obscures a scroll row.
+    Column(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 12.dp)
-            .padding(bottom = 72.dp),
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         // Kepala drawer ala X: avatar 52, nama, satu baris subjudul
         // pendek. Kemarin avatar 64 + subjudul dua baris + baris menu
@@ -242,7 +242,7 @@ internal fun ProfileDrawerContent(
         // penuh. Pilihan Sistem/AMOLED tetap di Pengaturan > Tampilan.
     }
         Row(
-            Modifier.align(Alignment.BottomStart)
+            Modifier.align(Alignment.Start)
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)

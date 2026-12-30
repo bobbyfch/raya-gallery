@@ -131,8 +131,8 @@ def action_bounds(node, root, width, height, density):
                 continue
             a,b,c,d = bounds(chrome)
             # Bottom bar or leading navigation rail, not a content item.
-            at_bottom = b >= height*.70 and c-a <= width*.45
-            at_rail = a <= width*.15 and c <= width*.35 and d-b <= height*.45
+            at_rail = width > height and a <= width*.15 and c <= width*.35 and d-b <= height*.45
+            at_bottom = not at_rail and b >= height*.70 and c-a <= width*.45
             if (at_bottom and cy >= b) or (at_rail and a <= cx < c and b <= cy < d):
                 raise OccludedAction("Action hidden under gallery navigation; scroll to reveal")
     return rect
@@ -478,7 +478,25 @@ def reveal_action(reporter, *labels, attempts=7):
             if attempt + 1 == attempts:
                 raise
             w, h, density = display_config()
-            if w > h and h * 160 / density < 420:
+            root = ET.fromstring(reporter.last_xml) if reporter.last_xml else None
+            drawer = find_node(root, ("Close navigation menu", "Tutup menu navigasi"), click=True) if root is not None else None
+            if drawer is not None:
+                # The drawer is a distinct narrow scroll surface. Swiping at
+                # the screen centre can hit the outside scrim or theme button.
+                # Use the actual drawer scroll viewport and move a meaningful
+                # distance; the reserved footer remains outside this viewport.
+                scrims = bounds(drawer)
+                drawer_scroll = [n for n in root.iter("node")
+                                 if n.get("package") == PKG and n.get("scrollable") == "true"
+                                 and bounds(n)[2] <= scrims[0]]
+                if len(drawer_scroll) != 1:
+                    raise SmokeError("Expected one scrollable profile drawer")
+                x1,y1,x2,y2 = check_bounds(drawer_scroll[0], w,h,density)
+                x=(x1+x2)//2; travel=y2-y1
+                adb("shell", "input", "swipe", str(x), str(y1+travel*4//5),
+                    str(x), str(y1+travel//5), "550")
+                time.sleep(.5)
+            elif w > h and h * 160 / density < 420:
                 # In landscape the sticky header occupies much of the screen.
                 # A normal full-screen swipe jumped over the Trash row entirely.
                 # Slow, short movements reveal a row without flinging past it.
@@ -757,6 +775,15 @@ def self_test():
         raise AssertionError("app navigation obscures this target")
     except SmokeError:
         pass
+    # Actual landscape QA7: the last rail destination starts at y448,
+    # not a bottom dock across the media grid. Never reject the visible photo.
+    rail_scene = ET.fromstring('<hierarchy>'
+        '<node package="com.limaraya.raya" scrollable="true" bounds="[144,0][1136,544]">'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[148,377][391,544]"><node package="com.limaraya.raya" content-desc="Photo-000018.png"/></node></node>'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" content-desc="Tools" bounds="[0,448][144,544]"/>'
+        '</hierarchy>')
+    photo = find_node(rail_scene, ("Photo-000018.png",), click=True)
+    assert action_bounds(photo, rail_scene, 1136,640,320) == (148,377,391,544)
     from unittest.mock import patch, call
     with patch(__name__ + ".adb") as fake:
         restore_appearance("auto", "null")
