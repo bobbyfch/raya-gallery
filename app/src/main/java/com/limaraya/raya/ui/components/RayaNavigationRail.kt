@@ -68,7 +68,7 @@ internal fun RayaNavigationRail(
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
             val railHeight = maxHeight
             val compact = railHeight < 360.dp
-            // Four destinations top-aligned leave 140dp+ of void under
+            // Destinations top-aligned leave unnecessary void under
             // the rail in landscape (550dp on a tablet). Center the
             // group when it fits (M3 rail anatomy); the min-height
             // inner column keeps every pill reachable by scroll when
@@ -76,7 +76,7 @@ internal fun RayaNavigationRail(
             Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
             Column(
                 Modifier.fillMaxWidth().heightIn(min = railHeight).selectableGroup()
-                    .padding(vertical = if (compact) 4.dp else Bloom.step),
+                    .padding(vertical = if (compact) 0.dp else Bloom.step),
                 // Celah antar-pill sama dengan dock (8dp), compact 4dp.
                 verticalArrangement = Arrangement.spacedBy(
                     if (compact) 2.dp else Bloom.fine, Alignment.CenterVertically,
@@ -121,9 +121,9 @@ internal fun RayaNavigationRail(
                             .semantics {
                                 selected = active
                                 if (entry == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
-                                if (!showLabels) contentDescription = entry.label
+                                if (!showLabels || compact) contentDescription = entry.label
                             }
-                            .padding(vertical = Bloom.fine),
+                            .padding(vertical = if (compact) 0.dp else Bloom.fine),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
                     ) {

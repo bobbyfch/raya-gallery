@@ -276,9 +276,33 @@ def assert_tool_row_alignment(first, second):
             raise SmokeError(f"Tool rows sharing a line have mismatched heights: {first}, {second}")
 
 
+def reveal_rail_destination(reporter, *labels):
+    w, h, density = display_config()
+    for attempt in range(4):
+        try:
+            node, root = reporter.wait(*labels, click=True, seconds=5)
+            action_bounds(node, root, w, h, density)
+            return
+        except SmokeError:
+            if attempt == 3 or w <= h or reporter.last_xml is None:
+                raise
+            root = ET.fromstring(reporter.last_xml)
+            rails = [n for n in root.iter("node") if n.get("package") == PKG
+                     and n.get("scrollable") == "true"
+                     and bounds(n)[0] == 0 and bounds(n)[2] <= w*.25]
+            if len(rails) != 1:
+                raise SmokeError("Could not locate the visible navigation rail")
+            x1,y1,x2,y2 = bounds(rails[0])
+            x = (x1+x2)//2
+            adb("shell", "input", "swipe", str(x), str(y1+(y2-y1)*4//5),
+                str(x), str(y1+(y2-y1)*2//5), "650")
+            time.sleep(.5)
+
+
 def smoke_tools_and_favorites(reporter, prefix):
     # Start from known root to avoid storage-dependent scroll positions.
     start_moments(reporter)
+    reveal_rail_destination(reporter, "Tools", "Alat")
     reporter.tap("Tools", "Alat")
     reporter.capture(f"{prefix}-tools", "Collage", "Kolase")
     tile, root = reporter.wait("Collage", "Kolase", click=True)
@@ -445,7 +469,7 @@ def smoke_local_pickers(reporter):
         reporter.back()
 
 
-def reveal_action(reporter, *labels, attempts=5):
+def reveal_action(reporter, *labels, attempts=7):
     for attempt in range(attempts):
         try:
             node, root = reporter.wait(*labels, click=True, seconds=5)
@@ -453,7 +477,25 @@ def reveal_action(reporter, *labels, attempts=5):
         except SmokeError:
             if attempt + 1 == attempts:
                 raise
-            reporter.swipe()
+            w, h, density = display_config()
+            if w > h and h * 160 / density < 420:
+                # In landscape the sticky header occupies much of the screen.
+                # A normal full-screen swipe jumped over the Trash row entirely.
+                # Slow, short movements reveal a row without flinging past it.
+                if attempt < 5:
+                    start = h * 75 // 100
+                    delta = int(38 * density / 160)
+                    adb("shell", "input", "swipe", str(w//2), str(start),
+                        str(w//2), str(start-delta), "650")
+                else:
+                    # Recover if the previous motion continued past the target.
+                    start = h * 62 // 100
+                    delta = int(26 * density / 160)
+                    adb("shell", "input", "swipe", str(w//2), str(start),
+                        str(w//2), str(start+delta), "650")
+                time.sleep(.5)
+            else:
+                reporter.swipe()
 
 
 def smoke_settings_hierarchy(reporter):
