@@ -228,6 +228,7 @@ def screenshot_browsing(reporter):
     reporter.capture("21-appearance", "Appearance", "Tampilan")
     smoke.start_moments(reporter)
     tap(reporter, "You", "Kamu")
+    smoke.reveal_action(reporter, "Vault", "Brankas")
     tap(reporter, "Vault", "Brankas")
     # FLAG_SECURE must remain effective; don't capture a private canvas.
     reporter.assert_label("Create a Vault PIN", "Buat PIN Brankas")
@@ -235,6 +236,7 @@ def screenshot_browsing(reporter):
     reporter.back()
     smoke.start_moments(reporter)
     tap(reporter, "You", "Kamu")
+    smoke.reveal_action(reporter, "Trash", "Sampah")
     tap(reporter, "Trash", "Sampah")
     reporter.capture("23-trash", "Trash", "Sampah")
 

@@ -60,6 +60,7 @@ def _ancestors(node, parent):
 
 def find_node(root, labels, click=False, described=False):
     candidates = []
+    exact_candidates = []
     parent = {child: node for node in root.iter() for child in node}
     for node in root.iter("node"):
         if node.get("package") != PKG or not (set(labels) & exact_labels(node)):
@@ -76,6 +77,8 @@ def find_node(root, labels, click=False, described=False):
             target = node
         if target not in candidates:
             candidates.append(target)
+        if (node.get("text") in labels or node.get("content-desc") in labels) and target not in exact_candidates:
+            exact_candidates.append(target)
     # A duplicated label in title and navigation is okay for assertions;
     # an ambiguous tap is not. Try the most precise full label first.
     if not click and len(candidates) > 1:
@@ -85,9 +88,9 @@ def find_node(root, labels, click=False, described=False):
         if headings:
             return headings[0]
     if click and len(candidates) > 1:
-        exact = [n for n in candidates if n.get("text") in labels or n.get("content-desc") in labels]
-        if len(exact) == 1:
-            return exact[0]
+        # Prefer an actual exact child title over a token in another tile's subtitle.
+        if len(exact_candidates) == 1:
+            return exact_candidates[0]
         raise SmokeError(f"Ambiguous clickable UI target: {labels}")
     return candidates[0] if candidates else None
 
@@ -289,6 +292,7 @@ def smoke_tools_and_favorites(reporter, prefix):
     # from the persistent bottom/rail tab label.
     start_moments(reporter)
     reporter.tap("You", "Kamu")
+    reveal_action(reporter, "Favorites", "Favorit")
     reporter.tap("Favorites", "Favorit")
     reporter.capture(f"{prefix}-favorites", "No favorites yet", "Belum ada favorit")
     reporter.back()
@@ -560,6 +564,7 @@ def run_layout(out, name, focused=False):
         reporter.capture("05b-smart-album-rule", "Search rule", "Filter pencarian")
         reporter.back()
         reporter.tap("Collections", "Koleksi")
+        reveal_action(reporter, "Favorites", "Favorit")
         reporter.capture("05-collections-root", "Favorites", "Favorit")
         # Backup lives in the profile drawer -> Device & about, not in a
         # removed root collection overflow. Open the actual encrypted dialog.
@@ -657,6 +662,12 @@ def self_test():
     tools = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]" text="Collage, Combine photos"/></hierarchy>')
     assert find_node(tools, ["Collage"], click=True) is not None
     assert find_node(tools, ["Coll"], click=True) is None
+    # Actual tablet XML separates titles and subtitles under clickable rows.
+    split_tools = ET.fromstring('<hierarchy>'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[265,308][840,388]"><node package="com.limaraya.raya" text="Collage"/></node>'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[265,488][840,568]"><node package="com.limaraya.raya" text="Collage, story, and zine"/></node>'
+        '</hierarchy>')
+    assert bounds(find_node(split_tools, ["Collage"], click=True)) == (265,308,840,388)
     assert_tool_row_alignment((32,258,312,527), (328,258,608,527))
     assert_tool_row_alignment((32,258,608,527), (32,533,608,700))
     try:
