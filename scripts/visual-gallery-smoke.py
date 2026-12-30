@@ -19,6 +19,10 @@ class SmokeError(RuntimeError):
     pass
 
 
+class OccludedAction(SmokeError):
+    pass
+
+
 class TransientDump(RuntimeError):
     pass
 
@@ -98,6 +102,37 @@ def check_bounds(node, width, height, density, click=False):
     return x1, y1, x2, y2
 
 
+def action_bounds(node, root, width, height, density):
+    """Accessibility bounds may include nodes hidden beneath edge-to-edge chrome."""
+    rect = check_bounds(node, width, height, density, click=True)
+    x1, y1, x2, y2 = rect
+    cx, cy = (x1+x2)//2, (y1+y2)//2
+    parent = {child: item for item in root.iter() for child in item}
+    # A scrollable gallery's children can be reported in the transparent
+    # bottom bar / system navigation region even when not actually visible.
+    # Only apply to scroll content; real navigation and modal actions are
+    # not themselves scroll children. Use live app navigation bounds.
+    if any(p.get("scrollable") == "true" for p in _ancestors(node, parent)):
+        if cy >= height - int(48*density/160):
+            raise OccludedAction("Action hidden under Android navigation; scroll to reveal")
+        if cy < int(24*density/160):
+            raise OccludedAction("Action hidden under Android status bar; scroll to reveal")
+        for labels in (("Moments", "Momen"), ("Search", "Cari"), ("Tools", "Alat")):
+            try:
+                chrome = find_node(root, labels, click=True)
+            except SmokeError:
+                continue
+            if chrome is None or chrome is node:
+                continue
+            a,b,c,d = bounds(chrome)
+            # Bottom bar or leading navigation rail, not a content item.
+            at_bottom = b >= height*.70 and c-a <= width*.45
+            at_rail = a <= width*.15 and c <= width*.35 and d-b <= height*.45
+            if (at_bottom and cy >= b) or (at_rail and a <= cx < c and b <= cy < d):
+                raise OccludedAction("Action hidden under gallery navigation; scroll to reveal")
+    return rect
+
+
 def form_scroll_bounds(root, width, height, density):
     candidates = [n for n in root.iter("node")
                   if n.get("package") == PKG and n.get("scrollable") == "true"
@@ -152,8 +187,15 @@ class Reporter:
         return check_bounds(node, *display_config())
 
     def tap(self, *labels):
-        node, _ = self.wait(*labels, click=True)
-        x1, y1, x2, y2 = check_bounds(node, *display_config(), click=True)
+        for attempt in range(4):
+            node, root = self.wait(*labels, click=True)
+            try:
+                x1, y1, x2, y2 = action_bounds(node, root, *display_config())
+                break
+            except OccludedAction:
+                if attempt == 3:
+                    raise
+                self.swipe()
         adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
         time.sleep(.6)
 
@@ -368,8 +410,8 @@ def smoke_local_pickers(reporter):
         reporter.tap("Tools", "Alat")
         for attempt in range(6):
             try:
-                tile, _ = reporter.wait(label, localized, click=True, seconds=5)
-                check_bounds(tile, *display_config(), click=True)
+                tile, root = reporter.wait(label, localized, click=True, seconds=5)
+                action_bounds(tile, root, *display_config())
                 break
             except SmokeError:
                 if attempt == 5:
@@ -394,8 +436,8 @@ def smoke_local_pickers(reporter):
 def reveal_action(reporter, *labels, attempts=5):
     for attempt in range(attempts):
         try:
-            node, _ = reporter.wait(*labels, click=True, seconds=5)
-            return check_bounds(node, *display_config(), click=True)
+            node, root = reporter.wait(*labels, click=True, seconds=5)
+            return action_bounds(node, root, *display_config())
         except SmokeError:
             if attempt + 1 == attempts:
                 raise
@@ -420,8 +462,8 @@ def smoke_settings_hierarchy(reporter):
     for i, (name, local) in enumerate(categories):
         for attempt in range(4):
             try:
-                node, _ = reporter.wait(name, local, click=True, seconds=5)
-                check_bounds(node, *display_config(), click=True)
+                node, root = reporter.wait(name, local, click=True, seconds=5)
+                action_bounds(node, root, *display_config())
                 break
             except SmokeError:
                 if attempt == 3:
@@ -523,14 +565,7 @@ def run_layout(out, name, focused=False):
         # can be found regardless of where the collections header was.
         start_moments(reporter)
         reporter.tap("You", "Kamu")
-        for attempt in range(4):
-            try:
-                reporter.wait("Memories", "Kenangan", click=True, seconds=7)
-                break
-            except SmokeError:
-                if attempt == 3:
-                    raise
-                reporter.swipe()
+        reveal_action(reporter, "Memories", "Kenangan")
         reporter.tap("Memories", "Kenangan")
         reporter.capture("06-memories", "Memories", "Kenangan")
         reporter.tap("Time capsules", "Kapsul waktu")
@@ -642,6 +677,24 @@ def self_test():
         raise AssertionError("unverified scroll target must fail")
     except SmokeError:
         pass
+    covered = ET.fromstring('<hierarchy><node package="com.limaraya.raya" scrollable="true"><node package="com.limaraya.raya" clickable="true" enabled="true" text="Memories" bounds="[32,1040][608,1136]"/></node><node package="com.limaraya.raya" clickable="true" enabled="true" text="Moments" bounds="[0,912][128,1040]"/></hierarchy>')
+    target = find_node(covered, ("Memories",), click=True)
+    try:
+        action_bounds(target, covered, 640, 1136, 320)
+        raise AssertionError("system navigation obscures this target")
+    except SmokeError:
+        pass
+    target.set("bounds", "[32,600][608,712]")
+    assert action_bounds(target, covered, 640, 1136, 320) == (32,600,608,712)
+    target.set("bounds", "[32,910][608,1022]")
+    # A full-width row beneath the app nav may not share the same
+    # clickable center as Moments; add the actual center covering tab.
+    ET.SubElement(covered, "node", {"package":PKG, "clickable":"true", "enabled":"true","text":"Search","bounds":"[128,912][384,1040]"})
+    try:
+        action_bounds(target, covered, 640, 1136, 320)
+        raise AssertionError("app navigation obscures this target")
+    except SmokeError:
+        pass
     from unittest.mock import patch, call
     with patch(__name__ + ".adb") as fake:
         restore_appearance("auto", "null")
@@ -719,16 +772,26 @@ def main():
     original_scale = adb("shell", "settings", "get", "system", "font_scale").strip()
     try:
         set_appearance("no", 1.0)
+        failures = []
         for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
             set_display(width, height, density)
-            run_layout(args.output, name)
+            try:
+                run_layout(args.output, name)
+            except SmokeError as error:
+                failures.append(f"{name}: {error}")
+                print(f"FAIL {failures[-1]}", flush=True)
         # A focused pass isolates theme and large-text regressions without
         # rerunning every capsule/date operation at each appearance setting.
         set_display(640, 1136, 320)
-        set_appearance("yes", 1.0)
-        run_layout(args.output, "phone-320dp-dark", focused=True)
-        set_appearance("no", 2.0)
-        run_layout(args.output, "phone-320dp-font-200", focused=True)
+        for name, theme, scale in (("phone-320dp-dark", "yes", 1.0), ("phone-320dp-font-200", "no", 2.0)):
+            set_appearance(theme, scale)
+            try:
+                run_layout(args.output, name, focused=True)
+            except SmokeError as error:
+                failures.append(f"{name}: {error}")
+                print(f"FAIL {failures[-1]}", flush=True)
+        if failures:
+            raise SmokeError("Visual layout failures: " + "; ".join(failures))
     finally:
         # Each cleanup is attempted even if another fails; an incomplete
         # restore must not be reported as a successful smoke.
