@@ -215,6 +215,8 @@ def screenshot_browsing(reporter):
     smoke.start_moments(reporter)
     tap(reporter, "You", "Kamu")
     reporter.capture("19-you", "You", "Kamu")
+    tap(reporter, "Profile and shortcuts", "Profil dan pintasan")
+    smoke.reveal_action(reporter, "Settings", "Pengaturan")
     tap(reporter, "Settings", "Pengaturan")
     reporter.capture("20-settings", "Settings", "Pengaturan")
     tap(reporter, "Appearance", "Tampilan")

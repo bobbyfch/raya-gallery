@@ -850,7 +850,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     id = "cadangan-lokal",
                     title = t("Local backup", "Cadangan lokal"),
                     desc = t("Encrypted file, no cloud", "Berkas terenkripsi, tanpa cloud"),
-                    buttonLabel = t("Open", "Buka"),
+                    buttonLabel = t("Open backup", "Buka cadangan"),
                     enabled = deviceLibrary != null,
                     onClick = { deviceUtility = "encbackup" },
                 ),

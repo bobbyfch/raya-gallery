@@ -391,16 +391,31 @@ def smoke_local_pickers(reporter):
         reporter.back()
 
 
+def reveal_action(reporter, *labels, attempts=5):
+    for attempt in range(attempts):
+        try:
+            node, _ = reporter.wait(*labels, click=True, seconds=5)
+            return check_bounds(node, *display_config(), click=True)
+        except SmokeError:
+            if attempt + 1 == attempts:
+                raise
+            reporter.swipe()
+
+
 def smoke_settings_hierarchy(reporter):
     """Inspect each Settings category on the disposable 320dp portrait."""
     start_moments(reporter)
     reporter.tap("You", "Kamu")
+    reporter.tap("Profile and shortcuts", "Profil dan pintasan")
+    reveal_action(reporter, "Settings", "Pengaturan")
     reporter.tap("Settings", "Pengaturan")
+    # The current Settings architecture has five sections; content is
+    # grouped inside each. Test the actual navigation, not retired routes.
     categories = [
-        ("Appearance", "Tampilan"), ("Motion & gestures", "Gerak & gestur"),
-        ("Viewer & video", "Penampil & video"), ("Privacy & sharing", "Privasi & berbagi"),
-        ("Organize & search", "Koleksi & pencarian"), ("Delete & Trash", "Hapus & Sampah"),
-        ("Storage", "Penyimpanan"), ("Accessibility", "Aksesibilitas"), ("About", "Tentang"),
+        ("Appearance", "Tampilan"), ("Viewer & motion", "Viewer & gerak"),
+        ("Privacy & sharing", "Privasi & berbagi"),
+        ("Collections & delete", "Koleksi & hapus"),
+        ("Device & about", "Perangkat & tentang"),
     ]
     for i, (name, local) in enumerate(categories):
         for attempt in range(4):
@@ -480,30 +495,24 @@ def run_layout(out, name, focused=False):
         reporter.assert_label("Moments", "Momen")
         reporter.tap("You", "Kamu")
         reporter.capture("04-you", "You", "Kamu")
-        # Collections title might not be in the initial viewport on a compact
-        # phone. Scroll just enough to locate it; never tap guessed coordinates.
-        for attempt in range(4):
-            try:
-                reporter.wait("Collections", "Koleksi", seconds=7)
-                break
-            except SmokeError:
-                if attempt == 3:
-                    raise
-                reporter.swipe()
-        reporter.capture("05-collections-root", "Collections", "Koleksi")
-        for attempt in range(4):
-            try:
-                new_collection, _ = reporter.wait("New collection", "Koleksi baru", click=True, seconds=7)
-                check_bounds(new_collection, *display_config(), click=True)
-                break
-            except SmokeError:
-                # Regular 320dp portrait must present the full CTA initially;
-                # bigger text or a short landscape window can scroll.
-                if name == "phone-320dp" or attempt == 3:
-                    raise
-                reporter.swipe()
-        reporter.tap("Collection options", "Opsi koleksi")
-        reporter.capture("05a-collections-options", "Back up or restore collections", "Cadangkan atau pulihkan koleksi")
+        # On the current You screen, Collections is itself a shelf tab.
+        # Open the actual create control before switching shelves (which
+        # may also have an empty-state create control).
+        reporter.tap("New collection", "Koleksi baru")
+        reporter.capture("05a-collection-create-menu", "Regular collection", "Koleksi biasa")
+        reporter.tap("Regular collection", "Koleksi biasa")
+        reporter.capture("05b-collection-name", "Name", "Nama")
+        reporter.back()
+        reporter.tap("Collections", "Koleksi")
+        reporter.capture("05-collections-root", "Favorites", "Favorit")
+        # Backup lives in the profile drawer -> Device & about, not in a
+        # removed root collection overflow. Open the actual encrypted dialog.
+        reporter.tap("Profile and shortcuts", "Profil dan pintasan")
+        reveal_action(reporter, "Backup and pairing", "Cadangan dan pairing")
+        reporter.tap("Backup and pairing", "Cadangan dan pairing")
+        reveal_action(reporter, "Open backup", "Buka cadangan")
+        reporter.tap("Open backup", "Buka cadangan")
+        reporter.capture("05c-collections-backup", "Backup password", "Kata sandi cadangan")
         reporter.back()
         # Return to the top via force-stop/restart so the personal shortcut
         # can be found regardless of where the collections header was.

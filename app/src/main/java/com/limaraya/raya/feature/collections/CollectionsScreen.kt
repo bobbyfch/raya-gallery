@@ -22,6 +22,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
@@ -54,7 +56,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
@@ -1708,44 +1709,48 @@ private fun CollectionCreateAction(
 }
 
 /**
- * Rak perpustakaan ala tab garis bawah X: label sama lebar, aktif
- * tebal dengan garis 4dp membulat di bawah label, hairline di dasar.
- * Di 390dp tiap rak 78dp, target sentuh penuh 48dp.
+ * Full labels at phone and accessibility font sizes. The strip distributes
+ * spare width on large displays and scrolls only when its labels need it.
  */
 @Composable
 private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().selectableGroup(),
+            Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LibraryShelf.entries.forEach { shelf ->
                 val active = shelf == selected
+                val bringIntoView = remember { BringIntoViewRequester() }
+                LaunchedEffect(active) {
+                    if (active) bringIntoView.bringIntoView()
+                }
                 Box(
-                    Modifier.weight(1f).height(Bloom.target)
+                    Modifier.widthIn(min = 56.dp).heightIn(min = Bloom.target)
+                        .bringIntoViewRequester(bringIntoView)
                         .selectable(
                             selected = active,
                             role = Role.Tab,
                             onClick = { onSelect(shelf) },
-                        ),
+                        )
+                        .padding(horizontal = Bloom.step, vertical = Bloom.fine),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        Modifier.width(IntrinsicSize.Max),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             shelf.label,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) colors.onSurface else colors.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            softWrap = false,
                         )
                         Spacer(Modifier.height(6.dp))
                         Box(
-                            Modifier.fillMaxWidth().height(3.dp)
+                            Modifier.width(24.dp).height(3.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(if (active) colors.primary else colors.surface.copy(alpha = 0f)),
                         )
@@ -1753,9 +1758,8 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
                 }
             }
         }
-        Box(
-            Modifier.fillMaxWidth().height(0.5.dp)
-                .background(colors.outlineVariant.copy(alpha = 0.6f)),
+        Box(Modifier.fillMaxWidth().height(0.5.dp)
+            .background(colors.outlineVariant.copy(alpha = 0.6f)),
         )
     }
 }
