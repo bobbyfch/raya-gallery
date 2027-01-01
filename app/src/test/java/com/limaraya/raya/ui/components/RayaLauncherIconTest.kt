@@ -10,10 +10,10 @@ import org.junit.Test
 class RayaLauncherIconTest {
     @Test fun fixedModesHaveSeparateComponentIdsAndArtwork() {
         val choices = RayaLauncherIcon.selections
-        // 41 Auto aliases + fixed Light/Dark for 19 appearance aliases
-        // (6 member + 12 legacy curated + retired MonoBlue).
-        assertEquals(79, choices.size)
-        assertEquals(79, choices.map { it.componentSuffix }.distinct().size)
+        // 41 Auto aliases + fixed Light/Dark for 20 appearance aliases
+        // (6 Kala + 13 legacy curated + retired MonoBlue + Sarah).
+        assertEquals(81, choices.size)
+        assertEquals(81, choices.map { it.componentSuffix }.distinct().size)
         for (icon in RayaLauncherIcon.curatedEntries + RayaLauncherIcon.legacyAppearanceEntries) {
             val variants = choices.filter { it.icon == icon }
             assertEquals(LauncherIconAppearance.entries.toSet(), variants.map { it.appearance }.toSet())
@@ -22,21 +22,24 @@ class RayaLauncherIconTest {
             assertEquals(3, LauncherIconAppearance.entries.map { icon.foregroundFor(it) }.distinct().size)
             assertEquals(3, LauncherIconAppearance.entries.map { icon.backgroundFor(it) }.distinct().size)
         }
-        assertEquals(listOf(LauncherIconAppearance.Auto),
-            choices.filter { it.icon == RayaLauncherIcon.Gold }.map { it.appearance })
+        // Sarah tidak ditawarkan lagi (Nila = birunya), tapi alias
+        // Auto/Light/Dark tetap terdaftar agar entri lama tidak hilang.
+        assertTrue(RayaLauncherIcon.Sarah !in RayaLauncherIcon.curatedEntries)
+        assertEquals(LauncherIconAppearance.entries.toSet(),
+            choices.filter { it.icon == RayaLauncherIcon.Sarah }.map { it.appearance }.toSet())
         assertEquals("Blue", LauncherIconSelection(RayaLauncherIcon.Blue).componentSuffix)
         assertEquals("BlueDark", LauncherIconSelection(RayaLauncherIcon.Blue, LauncherIconAppearance.Dark).componentSuffix)
         assertEquals("SarahLight", LauncherIconSelection(RayaLauncherIcon.Sarah, LauncherIconAppearance.Light).componentSuffix)
     }
 
-    @Test fun exactlySixMemberIconsCarryTheirThemeColor() {
+    @Test fun exactlySixKalaIconsCarryTheirThemeColor() {
         val expected = listOf(
             RayaLauncherIcon.Blue to AccentMode.Samudra,
-            RayaLauncherIcon.Sarah to AccentMode.BenangMerah,
-            RayaLauncherIcon.Kirana to AccentMode.Matahari,
-            RayaLauncherIcon.Aluna to AccentMode.CahayaPersik,
+            RayaLauncherIcon.Kirana to AccentMode.BenangMerah,
+            RayaLauncherIcon.Aluna to AccentMode.Matahari,
             RayaLauncherIcon.Naya to AccentMode.Glasier,
             RayaLauncherIcon.Keira to AccentMode.RuangHijau,
+            RayaLauncherIcon.Gold to AccentMode.CahayaPersik,
         )
         assertEquals(expected, RayaLauncherIcon.curatedEntries.map { it to it.accentFor(36) })
         assertEquals(41, RayaLauncherIcon.entries.size)

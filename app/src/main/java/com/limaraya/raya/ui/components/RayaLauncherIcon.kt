@@ -285,11 +285,12 @@ internal enum class RayaLauncherIcon(
         // Legacy editions (incl. retired white MonoBlue): aliases stay
         // registered with fixed Light/Dark variants so an installed entry
         // never vanishes or gets stuck enabled, but the picker offers only
-        // the six member icons. A legacy installed icon stays until its
+        // the six Kala icons. Sarah stays legacy-registered (Nila already
+        // carries her blue); a legacy installed icon stays until its
         // owner picks a new one.
         val legacyAppearanceEntries: List<RayaLauncherIcon> = listOf(
             Spectrum, Nebula, Aurora, MonoAomori, Coral, Ink, Eclipse,
-            Color01, Color02, Color05, Color07, WhiteColor09, MonoBlue,
+            Color01, Color02, Color05, Color07, WhiteColor09, MonoBlue, Sarah,
         )
 
         // Existing aliases remain valid; explicit variants are opt-in only.
