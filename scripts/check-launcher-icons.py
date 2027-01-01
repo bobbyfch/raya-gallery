@@ -28,7 +28,7 @@ class LauncherIconsTest(unittest.TestCase):
 
     def test_catalog_and_manifest(self):
         self.assertEqual(len(self.rows),41)
-        self.assertEqual(len(self.aliases),79)
+        self.assertEqual(len(self.aliases),81)
         self.assertEqual(Counter(v['category'] for v in self.rows),dict(Chromatic=8,Monochrome=15,Midnight=9,Colorful=9))
         self.assertEqual([x.get(A+'name') for x in self.aliases if x.get(A+'enabled')=='true'],['.RayaLauncherBlue'])
         ids={v['id'] for v in self.rows}
@@ -51,18 +51,18 @@ class LauncherIconsTest(unittest.TestCase):
         picks = self.catalog['picker']
         # Exactly six member icons (Bobby + five members); every legacy
         # alias stays registered but unselectable, accent-free.
-        self.assertEqual(picks, ['Blue','Sarah','Kirana','Aluna','Naya','Keira'])
+        self.assertEqual(picks, ['Blue','Kirana','Aluna','Naya','Keira','Gold'])
         self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
         self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows),0)
         self.assertEqual(sum(v['accent'] is not None for v in self.rows),6)
         self.assertEqual({v['id']:v['accent'] for v in self.rows if v['accent']},
-            {'Blue':'Samudra','Sarah':'BenangMerah','Kirana':'Matahari',
-             'Aluna':'CahayaPersik','Naya':'Glasier','Keira':'RuangHijau'})
-        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Sarah'),'8B263E')
-        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Kirana'),'E9BD42')
-        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Aluna'),'914F69')
-        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Naya'),'397579')
-        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Keira'),'536B56')
+            {'Blue':'Samudra','Kirana':'BenangMerah','Aluna':'Matahari',
+             'Naya':'Glasier','Keira':'RuangHijau','Gold':'CahayaPersik'})
+        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Sarah'),'2948B8')
+        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Kirana'),'E63A2E')
+        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Aluna'),'131A3A')
+        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Naya'),'8195E7')
+        self.assertEqual(next(v['background'][0] for v in self.rows if v['id']=='Keira'),'FF7A66')
         expected=None
         for row,alias in zip(self.rows,self.aliases):
             with self.subTest(id=row['id']):
@@ -88,7 +88,7 @@ class LauncherIconsTest(unittest.TestCase):
     def test_system_dark_qualifiers_keep_same_geometry_and_alias(self):
         night_dir=RES/'drawable-night'
         chosen=[v for v in self.rows if v['night'] is not None]
-        self.assertEqual(len(chosen),19)
+        self.assertEqual(len(chosen),20)
         expected=set()
         aapt="{http://schemas.android.com/aapt}"
         def paint(root):
@@ -113,16 +113,16 @@ class LauncherIconsTest(unittest.TestCase):
                 self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
                 self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
         self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
-        self.assertEqual(len(expected),38)
-        appearance={'Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09','MonoBlue','Sarah','Kirana','Aluna','Naya','Keira'}
+        self.assertEqual(len(expected),40)
+        appearance={'Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09','MonoBlue','Gold','Sarah','Kirana','Aluna','Naya','Keira'}
         self.assertEqual({v['id'] for v in chosen},appearance)
 
     def test_fixed_appearance_aliases_are_not_night_qualified(self):
         chosen = [v for v in self.rows if v['night'] is not None]
         fixed = self.aliases[41:]
-        self.assertEqual(len(fixed),38)
+        self.assertEqual(len(fixed),40)
         for v, mode, alias in zip(
-            [v for v in chosen for _ in range(2)], ['Light','Dark']*19, fixed
+            [v for v in chosen for _ in range(2)], ['Light','Dark']*20, fixed
         ):
             with self.subTest(icon=v['id'], mode=mode):
                 self.assertEqual(alias.get(A+'name'),'.RayaLauncher'+v['id']+mode)

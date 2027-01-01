@@ -3,7 +3,7 @@
 | Lapisan | Implementasi |
 | --- | --- |
 | Bahasa & UI | Kotlin 2.5.0, Compose BOM 2026.12.00, Material 3 Expressive 1.5.0, Navigation 3 1.2.2 |
-| Navigation appearance | Flat edge-to-edge bottom bar (X anatomy, no floating capsule), Haze 2.3.0 glass in Performance mode over the home content only, hairline divider, 56x32 pill active indicator + filled icon, centered page titles with avatar left and actions right; five tabs (Moments, Search, Albums, You, Tools), avatar profile drawer on every root, You underline shelves (All/Albums/Collections/Smart/AI); high contrast falls back to opaque surface |
+| Navigation appearance | Floating Kala pill (64dp, 12dp side / 10dp bottom margins), Haze 2.3.0 glass in Performance mode over the home content only, active tab as a full primary pill with filled icon + white label, left-aligned page titles with avatar left and actions right; five tabs (Moments, Search, Albums, You, Tools), avatar profile drawer on every root, You pill-segmented shelves (All/Albums/Collections/Smart/AI); selection morphs in the same pill; high contrast falls back to opaque surface |
 | State | Lifecycle/ViewModel 2.11.1, DataStore 1.3.0, Coroutines 1.11.0 |
 | Media | Coil 3.7.0, Media3 1.11.2 (ExoPlayer/UI/Transformer), MediaStore, Storage Access Framework |
 | Editor | Bitmap/Canvas, transformasi warna dan 3D LUT lokal, ExifInterface 1.4.2 |

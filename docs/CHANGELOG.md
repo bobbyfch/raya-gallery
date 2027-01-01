@@ -1,5 +1,12 @@
 # Raya Gallery
 
+## v1.2.0 — Kala redesign
+
+- 🌼 A calmer Kala look: floating glass navigation, left-aligned titles and pill shelves.
+- 🫧 Five Limaraya mascot avatars drawn as vectors, with a steadier picker and a smaller app.
+- 🎨 Six Kala theme colors and matching launcher icons; navy dark mode, AMOLED stays black.
+- 👤 Your photo, name, collections and settings stay put when you install over the official build.
+
 ## v1.1.1 — Avatar refresh
 
 - 🌼 New illustrated Limaraya avatars, matching pets and the original Raya flower.

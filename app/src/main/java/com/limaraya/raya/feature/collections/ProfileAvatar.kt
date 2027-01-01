@@ -302,8 +302,8 @@ internal fun ProfileSettingsCard(
             .semantics {
                 contentDescription = t("Edit avatar and local profile", "Ubah avatar dan profil lokal")
             },
-        shape = RoundedCornerShape(Bloom.toolRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Bloom.cardRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(Bloom.gutter),
@@ -337,7 +337,7 @@ internal fun ProfileSettingsCard(
 
 /**
  * Dialog Avatar satu halaman tanpa tab: pratinjau hidup di atas, lalu
- * seksi Orang, Pet, Kamu + unggah foto,
+ * maskot berlima, Foto saya/Kamu + unggah foto,
  * nama, samakan warna. Semua perubahan adalah draf sampai Simpan;
  * Batal (termasuk geser/back) membuang draf dan memulihkan foto lama.
  */

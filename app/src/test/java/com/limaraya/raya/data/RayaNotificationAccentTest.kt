@@ -13,11 +13,11 @@ class RayaNotificationAccentTest {
     @Test fun offeredAccentsUseTheirSeed() {
         val expected = mapOf(
             AccentMode.Samudra to 0xFF2948B8,
-            AccentMode.BenangMerah to 0xFF8B263E,
-            AccentMode.Matahari to 0xFFE9BD42,
-            AccentMode.CahayaPersik to 0xFF914F69,
-            AccentMode.Glasier to 0xFF397579,
-            AccentMode.RuangHijau to 0xFF536B56,
+            AccentMode.BenangMerah to 0xFFE63A2E,
+            AccentMode.Matahari to 0xFF131A3A,
+            AccentMode.CahayaPersik to 0xFFFFB25E,
+            AccentMode.Glasier to 0xFF8195E7,
+            AccentMode.RuangHijau to 0xFFFF7A66,
         )
         assertEquals(AccentMode.offered.toSet(), expected.keys)
         for ((mode, argb) in expected) {

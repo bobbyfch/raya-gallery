@@ -19,7 +19,7 @@ import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 
 /**
- * Satu-satunya permukaan glass Raya: bar bawah rata tepi.
+ * Satu-satunya permukaan glass Raya: pill navigasi melayang kalav2.
  *
  * Haze 2.3 (Chris Banes) dipilih karena modular (core + glass saja,
  * tanpa artifact material3 tambahan), Glass-nya sudah stabil sejak
@@ -40,7 +40,7 @@ internal fun Modifier.rayaGlassSource(): Modifier {
 }
 
 /**
- * Glass rata tepi untuk bar bawah. Tanpa sumber terdaftar (rute tanpa
+ * Glass pill untuk bar bawah. Tanpa sumber terdaftar (rute tanpa
  * konten terdaftar, kontras tinggi) pemanggil memakai permukaan solid
  * dengan geometri yang sama, jadi tidak ada lompatan layout.
  */
@@ -52,15 +52,15 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
     val dark = surface.luminance() < 0.5f
     val style = remember(surface, dark) {
         GlassStyle.regular.then {
-            // Bar rata tepi ala X: sudut nol, tepi keras, tanpa outline
-            // melayang. Garis rambut di atas bar digambar terpisah.
-            shape(RoundedCornerShape(0.dp))
+            // Pill melayang kalav2: radius penuh, rim highlight tipis
+            // di tepi atas seperti liquid glass situsnya.
+            shape(RoundedCornerShape(percent = 50))
             // Retain refraction/blur and tune the light/dark palette. Dark
             // grading must follow Raya's palette even when system appearance
             // is light; don't let bright media or the ambient lift wash it out.
-            edgeSoftness(0.dp)
-            edgeOutline(Color.Transparent, 0.dp)
-            rimHighlight(0f, 0.dp, 0f)
+            edgeSoftness(1.dp)
+            edgeOutline(Color.White.copy(alpha = if (dark) 0.18f else 0.55f), 1.dp)
+            rimHighlight(0.35f, 1.dp, 0.5f)
             backgroundColor(surface)
             fallbackColor(surface)
             if (dark) {
@@ -76,7 +76,9 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
                 ambientResponse(GlassDefaults.ambientResponse)
                 specularIntensity(GlassDefaults.specularIntensity)
             }
-            tint(surface.copy(alpha = if (dark) 0.84f else 0.74f))
+            // Tint rapat ala dock kalav2 terkirim (94-97% opak): label
+            // muted tetap >=4.5:1 di atas foto hitam/putih ekstrem.
+            tint(surface.copy(alpha = if (dark) 0.88f else 0.92f))
         }
     }
     return this.hazeGlass(

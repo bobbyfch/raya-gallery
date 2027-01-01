@@ -238,11 +238,10 @@ internal fun GalleryScrollLayout(
 }
 
 /**
- * Flat gallery bar, anatomi X yang beneran: slot kiri (avatar di root,
- * back di detail), judul persis di tengah layar, aksi di kanan.
- * Judul tidak digeser lebar slot — ia overlay di tengah dengan ruang
- * aman simetris, jadi "Momen" di tab mana pun selalu satu sumbu.
- * Root/detail memakai anatomi yang sama; yang beda hanya isi slot kiri.
+ * Bar gallery kalav2: avatar/back kiri, judul kiri Cal Sans, aksi
+ * kanan. Judul tengah + bunga ala media sosial pensiun (2 Jan 2027):
+ * judul kiri lebih cepat dipindai dan memberi ruang aksi. Nama
+ * fungsi dipertahankan agar pemanggil tidak berubah.
  */
 @Composable
 internal fun CenteredGalleryBar(
@@ -255,59 +254,46 @@ internal fun CenteredGalleryBar(
     hasEnd: Boolean = true,
     title: @Composable () -> Unit,
 ) {
-    Box(
+    androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().zIndex(1f)
             .then(if (paintSurface) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = Bloom.step),
+            .heightIn(min = 60.dp)
+            .padding(horizontal = Bloom.step, vertical = Bloom.fine),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.align(Alignment.Center)
-                .padding(horizontal = 72.dp),
-            contentAlignment = Alignment.Center,
-        ) { title() }
         if (hasStart) {
             Box(
-                Modifier.align(Alignment.CenterStart).width(Bloom.target),
+                Modifier.width(Bloom.target),
                 contentAlignment = Alignment.Center,
             ) { start() }
         }
+        Box(
+            Modifier.weight(1f).padding(start = Bloom.fine, end = Bloom.step),
+            contentAlignment = Alignment.CenterStart,
+        ) { title() }
         if (hasEnd) {
-            Row(
-                Modifier.align(Alignment.CenterEnd),
+            androidx.compose.foundation.layout.Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) { end() }
         }
     }
 }
 
-/** Satu suara judul untuk semua bar: tengah, 20sp semibold, subjudul
- *  kecil di bawahnya bila ada (hitungan Momen). */
+/** Satu suara judul semua bar: kiri, Cal Sans 22sp, subjudul muted. */
 @Composable
 internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Tanda tangan Raya di setiap judul: bunga lima kelopak Kala
-        // menemani judul tengah, bukan logo besar yang berteriak.
-        androidx.compose.foundation.layout.Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-        ) {
-            if (com.limaraya.raya.ui.theme.LocalBloomMotif.current) {
-                FlowerMotif(Modifier.size(18.dp))
-            }
-            androidx.compose.material3.Text(
+    Column(horizontalAlignment = Alignment.Start) {
+        androidx.compose.material3.Text(
             text,
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
+                fontSize = 22.sp,
+                lineHeight = 26.sp,
             ),
             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
+        )
         if (subtitle != null) {
             androidx.compose.material3.Text(
                 subtitle,
@@ -315,7 +301,6 @@ internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }

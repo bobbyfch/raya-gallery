@@ -52,7 +52,10 @@ fun EmptyState(
             verticalArrangement = Arrangement.spacedBy(if (compact) Bloom.fine else Bloom.step),
         ) {
             val iconSize = if (compact) 28.dp else 36.dp
-            if (icon == R.drawable.ic_photo && LocalBloomMotif.current) {
+            if (icon == R.drawable.ic_photo && LocalBloomMotif.current && !compact) {
+                // Maskot bekerja di empty state: menyambut, bukan dekorasi.
+                MascotAvatar(com.limaraya.raya.data.RayaPersona.Sarah, 76.dp)
+            } else if (icon == R.drawable.ic_photo && LocalBloomMotif.current) {
                 FlowerMotif(Modifier.size(iconSize), alpha = .90f)
             } else {
                 RayaIcon(icon, null, Modifier.size(iconSize), tint = colors.primary)

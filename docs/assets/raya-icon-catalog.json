@@ -3,11 +3,11 @@
   "default": "Blue",
   "picker": [
     "Blue",
-    "Sarah",
     "Kirana",
     "Aluna",
     "Naya",
-    "Keira"
+    "Keira",
+    "Gold"
   ],
   "appearance": "system",
   "appearanceModes": [
@@ -891,40 +891,67 @@
     },
     {
       "category": "Monochrome",
-      "label": "Ivory",
+      "label": "Kencana",
       "id": "Gold",
       "resource": "ic_launcher_gold",
-      "backgroundResource": "ic_launcher_porcelain_background",
+      "backgroundResource": "ic_launcher_gold_background",
       "background": [
-        "FFFFFF",
-        "F7F8FC"
+        "FFB25E",
+        "F59A3D"
       ],
       "petals": [
         [
-          "F9F0E5",
-          "CAB49D"
+          "131A3A",
+          "2744AE"
         ],
         [
-          "F5EBDF",
-          "CAB49D"
+          "151E44",
+          "2744AE"
         ],
         [
-          "EADCCE",
-          "CAB49D"
+          "1A2860",
+          "2744AE"
         ],
         [
-          "E7D9CA",
-          "CAB49D"
+          "1B2A66",
+          "2744AE"
         ],
         [
-          "F3E8DC",
-          "CAB49D"
+          "162049",
+          "2744AE"
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null,
-      "night": null
+      "selectable": true,
+      "accent": "CahayaPersik",
+      "night": {
+        "background": [
+          "B88044",
+          "B06F2C"
+        ],
+        "petals": [
+          [
+            "131A3A",
+            "2744AE"
+          ],
+          [
+            "151E44",
+            "2744AE"
+          ],
+          [
+            "1A2860",
+            "2744AE"
+          ],
+          [
+            "1B2A66",
+            "2744AE"
+          ],
+          [
+            "162049",
+            "2744AE"
+          ]
+        ]
+      }
     },
     {
       "category": "Midnight",
@@ -1729,34 +1756,98 @@
     },
     {
       "category": "Monochrome",
-      "label": "Lembayung",
+      "label": "Sarah",
       "id": "Sarah",
       "resource": "ic_launcher_sarah",
       "backgroundResource": "ic_launcher_sarah_background",
       "background": [
-        "8B263E",
-        "4A1220"
+        "2948B8",
+        "1E3796"
       ],
       "petals": [
         [
-          "F6D7DE",
-          "E9ABBB"
+          "FFFFFF",
+          "CBD6F6"
         ],
         [
-          "F5D3DB",
-          "E9ABBB"
+          "FBFBFE",
+          "CBD6F6"
         ],
         [
-          "F2C9D3",
-          "E9ABBB"
+          "EEF2FC",
+          "CBD6F6"
         ],
         [
-          "F1C6D1",
-          "E9ABBB"
+          "EBEFFC",
+          "CBD6F6"
         ],
         [
-          "F4D1D9",
-          "E9ABBB"
+          "F8FAFE",
+          "CBD6F6"
+        ]
+      ],
+      "default": false,
+      "selectable": false,
+      "accent": null,
+      "night": {
+        "background": [
+          "1E3484",
+          "16286C"
+        ],
+        "petals": [
+          [
+            "FFFFFF",
+            "CBD6F6"
+          ],
+          [
+            "FBFBFE",
+            "CBD6F6"
+          ],
+          [
+            "EEF2FC",
+            "CBD6F6"
+          ],
+          [
+            "EBEFFC",
+            "CBD6F6"
+          ],
+          [
+            "F8FAFE",
+            "CBD6F6"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Saga",
+      "id": "Kirana",
+      "resource": "ic_launcher_kirana",
+      "backgroundResource": "ic_launcher_kirana_background",
+      "background": [
+        "E63A2E",
+        "C6281E"
+      ],
+      "petals": [
+        [
+          "FFF6E8",
+          "FFDBD4"
+        ],
+        [
+          "FFF4E6",
+          "FFDBD4"
+        ],
+        [
+          "FFEDE1",
+          "FFDBD4"
+        ],
+        [
+          "FFECE0",
+          "FFDBD4"
+        ],
+        [
+          "FFF3E5",
+          "FFDBD4"
         ]
       ],
       "default": false,
@@ -1764,63 +1855,63 @@
       "accent": "BenangMerah",
       "night": {
         "background": [
-          "641B2D",
-          "350D17"
+          "A62A21",
+          "8F1D16"
         ],
         "petals": [
           [
-            "F6D7DE",
-            "E9ABBB"
+            "FFF6E8",
+            "FFDBD4"
           ],
           [
-            "F5D3DB",
-            "E9ABBB"
+            "FFF4E6",
+            "FFDBD4"
           ],
           [
-            "F2C9D3",
-            "E9ABBB"
+            "FFEDE1",
+            "FFDBD4"
           ],
           [
-            "F1C6D1",
-            "E9ABBB"
+            "FFECE0",
+            "FFDBD4"
           ],
           [
-            "F4D1D9",
-            "E9ABBB"
+            "FFF3E5",
+            "FFDBD4"
           ]
         ]
       }
     },
     {
       "category": "Monochrome",
-      "label": "Kencana",
-      "id": "Kirana",
-      "resource": "ic_launcher_kirana",
-      "backgroundResource": "ic_launcher_kirana_background",
+      "label": "Bulan",
+      "id": "Aluna",
+      "resource": "ic_launcher_aluna",
+      "backgroundResource": "ic_launcher_aluna_background",
       "background": [
-        "E9BD42",
-        "C9962E"
+        "131A3A",
+        "0B1026"
       ],
       "petals": [
         [
-          "5C3D05",
-          "78530F"
+          "F2F4FF",
+          "AFC0FF"
         ],
         [
-          "5E3F06",
-          "78530F"
+          "ECF0FF",
+          "AFC0FF"
         ],
         [
-          "654408",
-          "78530F"
+          "DCE3FF",
+          "AFC0FF"
         ],
         [
-          "664509",
-          "78530F"
+          "D8E0FF",
+          "AFC0FF"
         ],
         [
-          "604006",
-          "78530F"
+          "E9EDFF",
+          "AFC0FF"
         ]
       ],
       "default": false,
@@ -1828,127 +1919,63 @@
       "accent": "Matahari",
       "night": {
         "background": [
-          "8A6414",
-          "4A3405"
+          "0E132A",
+          "080C1B"
         ],
         "petals": [
           [
-            "FFF3D6",
-            "F3D690"
+            "F2F4FF",
+            "AFC0FF"
           ],
           [
-            "FEF0D0",
-            "F3D690"
+            "ECF0FF",
+            "AFC0FF"
           ],
           [
-            "FBE9BF",
-            "F3D690"
+            "DCE3FF",
+            "AFC0FF"
           ],
           [
-            "FAE8BB",
-            "F3D690"
+            "D8E0FF",
+            "AFC0FF"
           ],
           [
-            "FDEFCD",
-            "F3D690"
+            "E9EDFF",
+            "AFC0FF"
           ]
         ]
       }
     },
     {
       "category": "Monochrome",
-      "label": "Arunika",
-      "id": "Aluna",
-      "resource": "ic_launcher_aluna",
-      "backgroundResource": "ic_launcher_aluna_background",
-      "background": [
-        "914F69",
-        "55263A"
-      ],
-      "petals": [
-        [
-          "F9E3DC",
-          "E6A2A2"
-        ],
-        [
-          "F7DDD7",
-          "E6A2A2"
-        ],
-        [
-          "F3CEC9",
-          "E6A2A2"
-        ],
-        [
-          "F2CAC6",
-          "E6A2A2"
-        ],
-        [
-          "F6DAD4",
-          "E6A2A2"
-        ]
-      ],
-      "default": false,
-      "selectable": true,
-      "accent": "CahayaPersik",
-      "night": {
-        "background": [
-          "68394C",
-          "3D1B2A"
-        ],
-        "petals": [
-          [
-            "F9E3DC",
-            "E6A2A2"
-          ],
-          [
-            "F7DDD7",
-            "E6A2A2"
-          ],
-          [
-            "F3CEC9",
-            "E6A2A2"
-          ],
-          [
-            "F2CAC6",
-            "E6A2A2"
-          ],
-          [
-            "F6DAD4",
-            "E6A2A2"
-          ]
-        ]
-      }
-    },
-    {
-      "category": "Monochrome",
-      "label": "Tirta",
+      "label": "Pusaran",
       "id": "Naya",
       "resource": "ic_launcher_naya",
       "backgroundResource": "ic_launcher_naya_background",
       "background": [
-        "397579",
-        "1C4245"
+        "8195E7",
+        "5B7FE8"
       ],
       "petals": [
         [
-          "D9F0EE",
-          "A1CBC7"
+          "FFFFFF",
+          "EAEEFC"
         ],
         [
-          "D4EDEB",
-          "A1CBC7"
+          "FDFEFF",
+          "EAEEFC"
         ],
         [
-          "C7E4E1",
-          "A1CBC7"
+          "F8FAFE",
+          "EAEEFC"
         ],
         [
-          "C4E2DF",
-          "A1CBC7"
+          "F7F9FE",
+          "EAEEFC"
         ],
         [
-          "D2EBE9",
-          "A1CBC7"
+          "FCFDFF",
+          "EAEEFC"
         ]
       ],
       "default": false,
@@ -1956,63 +1983,63 @@
       "accent": "Glasier",
       "night": {
         "background": [
-          "295457",
-          "143032"
+          "5D6BA6",
+          "425BA7"
         ],
         "petals": [
           [
-            "D9F0EE",
-            "A1CBC7"
+            "FFFFFF",
+            "EAEEFC"
           ],
           [
-            "D4EDEB",
-            "A1CBC7"
+            "FDFEFF",
+            "EAEEFC"
           ],
           [
-            "C7E4E1",
-            "A1CBC7"
+            "F8FAFE",
+            "EAEEFC"
           ],
           [
-            "C4E2DF",
-            "A1CBC7"
+            "F7F9FE",
+            "EAEEFC"
           ],
           [
-            "D2EBE9",
-            "A1CBC7"
+            "FCFDFF",
+            "EAEEFC"
           ]
         ]
       }
     },
     {
       "category": "Monochrome",
-      "label": "Rimba",
+      "label": "Tetes",
       "id": "Keira",
       "resource": "ic_launcher_keira",
       "backgroundResource": "ic_launcher_keira_background",
       "background": [
-        "536B56",
-        "2C3D2E"
+        "FF7A66",
+        "F05244"
       ],
       "petals": [
         [
-          "E3EDDD",
-          "BBCCB2"
+          "FFF6E8",
+          "FFE5DD"
         ],
         [
-          "DFEAD9",
-          "BBCCB2"
+          "FFF4E7",
+          "FFE5DD"
         ],
         [
-          "D6E2CF",
-          "BBCCB2"
+          "FFF0E4",
+          "FFE5DD"
         ],
         [
-          "D4E0CD",
-          "BBCCB2"
+          "FFEFE4",
+          "FFE5DD"
         ],
         [
-          "DEE9D7",
-          "BBCCB2"
+          "FFF4E7",
+          "FFE5DD"
         ]
       ],
       "default": false,
@@ -2020,29 +2047,29 @@
       "accent": "RuangHijau",
       "night": {
         "background": [
-          "3C4D3E",
-          "202C21"
+          "B85849",
+          "AD3B31"
         ],
         "petals": [
           [
-            "E3EDDD",
-            "BBCCB2"
+            "FFF6E8",
+            "FFE5DD"
           ],
           [
-            "DFEAD9",
-            "BBCCB2"
+            "FFF4E7",
+            "FFE5DD"
           ],
           [
-            "D6E2CF",
-            "BBCCB2"
+            "FFF0E4",
+            "FFE5DD"
           ],
           [
-            "D4E0CD",
-            "BBCCB2"
+            "FFEFE4",
+            "FFE5DD"
           ],
           [
-            "DEE9D7",
-            "BBCCB2"
+            "FFF4E7",
+            "FFE5DD"
           ]
         ]
       }

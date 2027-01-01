@@ -52,7 +52,7 @@ assert "LibraryShelfTabs(shelf)" in you and "AiCollectionsContent(" in you
 profile = (root / "feature/collections/ProfileAvatar.kt").read_text()
 assert "AvatarPickerSections" in profile and "BuiltinAvatarPicker" not in profile and "AvatarModeSegmented" not in profile
 persona_ui = (root / "ui/components/PersonaUi.kt").read_text()
-assert "avatar_sarah" in persona_ui and "AvatarPickerSections" in persona_ui and "AvatarModeSegmented" not in persona_ui
+assert "MascotAvatar" in persona_ui and "AvatarPickerSections" in persona_ui and "avatar_sarah" not in persona_ui
 assert "ProfileSettingsCard" in settings
 assert not (root / "feature/collections/PeopleSheet.kt").exists()
 assert not (root / "data/PeopleFaces.kt").exists()
@@ -198,8 +198,8 @@ bottom_bar = (root / "ui/components/BottomBar.kt").read_text()
 dock = bottom_bar.split("private fun DockedActionBar(", 1)[1].split("fun RegisterSelection(", 1)[0]
 assert "glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null" in dock
 assert "if (glassActive) Modifier.rayaBarGlass(enabled = true)" in dock
-assert "else Modifier.background(palette.surface)" in dock
-assert "Spacer(Modifier.navigationBarsPadding())" in dock
+assert "palette.surface.copy(alpha = 0.97f)" in dock
+assert "bottom = navBottom + DockGeometry.outerBottom" in dock
 assert "opaque = mode == BottomBarMode.Seleksi" in bottom_bar
 assert "DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale()), opaque = true)" in bottom_bar
 assert "val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&" in main
@@ -211,7 +211,7 @@ glass = (root / "ui/components/RayaGlass.kt").read_text()
 assert "fallbackColor(surface)" in glass and "backgroundColor(surface)" in glass
 assert "HazeSourceRetention.ClearWhenUnavailable" in glass
 assert "ambientResponse(0f)" in glass and "whitePoint(-0.23f)" in glass
-assert "if (dark) 0.84f else 0.74f" in glass
+assert "if (dark) 0.88f else 0.92f" in glass
 assert "whitePoint(GlassDefaults.whitePoint)" in glass
 # Reference sRGB tint calculation only (not GPU output). Check normal and
 # monochrome neutral foregrounds against adversarial black/white photos.
@@ -225,11 +225,11 @@ def reference_tint_contrast(surface, foreground, tint, backdrop):
     return (lum[1] + 0.05) / (lum[0] + 0.05)
 
 for surface, foreground, tint, backdrop in (
-    ((17, 19, 24), (167, 175, 188), 0.84, 255),
-    ((0, 0, 0), (167, 175, 188), 0.84, 255),
-    ((18, 18, 18), (202, 202, 202), 0.84, 255),
-    ((255, 255, 255), (64, 71, 80), 0.74, 0),
-    ((250, 250, 250), (68, 68, 68), 0.74, 0),
+    ((22, 29, 66), (166, 174, 214), 0.88, 255),
+    ((0, 0, 0), (166, 174, 214), 0.88, 255),
+    ((18, 18, 18), (202, 202, 202), 0.88, 255),
+    ((255, 255, 255), (90, 98, 133), 0.92, 0),
+    ((250, 250, 250), (68, 68, 68), 0.92, 0),
 ):
     assert reference_tint_contrast(surface, foreground, tint, backdrop) >= 4.5
 auto = (root / "feature/collections/AutoCollections.kt").read_text()

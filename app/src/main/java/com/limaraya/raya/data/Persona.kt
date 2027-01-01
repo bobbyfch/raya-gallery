@@ -22,15 +22,27 @@ internal enum class RayaPersona(
     /** Warna pasangan yang disarankan; null untuk You. */
     val suggestedAccent: AccentMode?,
 ) {
-    Sarah("sarah", "Sarah", AccentMode.BenangMerah),
-    Kirana("kirana", "Kirana", AccentMode.Matahari),
-    Aluna("aluna", "Aluna", AccentMode.CahayaPersik),
+    // Warna pasangan = warna shape v6 member itu di kalav2.
+    Sarah("sarah", "Sarah", AccentMode.Samudra),
+    Kirana("kirana", "Kirana", AccentMode.BenangMerah),
+    Aluna("aluna", "Aluna", AccentMode.Matahari),
     Naya("naya", "Naya", AccentMode.Glasier),
     Keira("keira", "Keira", AccentMode.RuangHijau),
     You("you", "You", null);
 
     val label: String
         get() = if (this == You) t("You", "Kamu") else displayName
+
+    /** Nama shape v6 member ini, untuk subjudul picker/welcome. */
+    val shapeLabel: String
+        get() = when (this) {
+            Sarah -> t("Blue flower", "Bunga biru")
+            Kirana -> t("Red sun", "Matahari merah")
+            Aluna -> t("Navy moon", "Bulan navy")
+            Naya -> t("Soft-blue swirl", "Pusaran biru lembut")
+            Keira -> t("Coral drop", "Tetes coral")
+            You -> t("Your own photo and name", "Foto dan namamu sendiri")
+        }
 
     /** Metafora warna pasangannya; You menjelaskan dirinya. */
     val metaphor: String
@@ -50,22 +62,20 @@ internal enum class RayaPersona(
     }
 }
 
-/** Mode presentasi avatar: orang, pet, atau tumbuhan pasangannya, gaya sama. */
+/** Mode avatar warisan; semua slug tampil sebagai maskot member yang sama. */
 internal enum class AvatarMode(val slug: String) {
     Orang("orang"), Pet("pet"), Tumbuhan("tumbuhan"), Instrumen("instrumen");
 
     val label: String get() = when (this) {
-        Orang -> t("Person", "Orang")
-        Pet -> "Pet"
-        Tumbuhan -> t("Plant", "Tumbuhan")
-        Instrumen -> t("Instrument", "Instrumen")
+        // Satu koleksi maskot shapes v6 (Bobby 2 Jan 2027); mode lama
+        // Orang/Pet/Tumbuhan/Instrumen semua dimigrasi ke maskot member
+        // yang sama, persona pengguna tidak berubah.
+        Orang, Pet, Tumbuhan, Instrumen -> t("Mascot", "Maskot")
     }
 
     companion object {
-        /** Koleksi yang ditawarkan: Orang + Pet saja (Bobby 28 Des 2026). */
-        val offered = listOf(Orang, Pet)
-        fun fromSlug(slug: String?): AvatarMode =
-            entries.firstOrNull { it.slug == slug && it in offered } ?: Orang
+        val offered = listOf(Orang)
+        fun fromSlug(slug: String?): AvatarMode = Orang
     }
 }
 

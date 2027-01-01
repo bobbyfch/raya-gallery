@@ -68,18 +68,19 @@ list writes `albumColumns`, separate from Moments columns because album
 covers need a different base density) and hide screenshots/downloads in
 Moments.
 
-## Six colors, six icons, six avatars
+## Six colors, six icons, five mascots + You
 
-Theme colors and launcher icons are exactly six: Nila, Lembayung,
-Kencana, Arunika, Tirta, and Rimba.
-Kencana stays exact; `accentScheme` contrast-adjusts the scheme
+Theme colors and launcher icons are exactly six Kala colors: Nila,
+Saga, Bulan, Pusaran, Tetes, and Kencana.
+The seed stays exact; `accentScheme` contrast-adjusts the scheme
 to 4.5:1 and the picker swatch shows the theme color with a
 luminance-aware checkmark. Old accents migrate to the nearest theme
 color (Material You/custom/monochrome/blues to Nila). Legacy launcher
 aliases stay registered with fixed Light/Dark variants; a legacy
 installed icon stays until its owner picks a new icon. Built-in avatars
-are six; a stored animal/fantasy slug migrates to a built-in
-avatar. Upload own photo remains.
+are the five vector Limaraya mascots plus You; a stored
+Orang/Pet/Tumbuhan/Instrumen slug migrates to the same member's mascot.
+Upload own photo remains.
 
 ## Updates
 
@@ -97,7 +98,7 @@ checks and update notifications back on.
 
 - Static trace from `RayaSettings`/`SettingsScreen` to consumers,
   source-check scripts, and unit tests for pinning, migration, reset
-  scope, six colors/icons/avatars and stable version parsing.
+  scope, six colors/icons, mascot migration and stable version parsing.
 - CI is the compile gate; physical-device QA (POCO F6) is separate and
   still required for launcher redraw, TalkBack, font scale and playback.
 

@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +35,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,7 +42,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -69,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -107,36 +106,35 @@ import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.foundation.selection.selectableGroup
 
 /**
- * Tinggi bar bawah rata tepi (tanpa margin melayang), anatomi
- * ShortNavigationBar Material 3 Expressive yang diadaptasi ala X:
- * full-width menempel tepi bawah, garis rambut di atas, ikon terisi
- * untuk tab aktif. Semua pemakai (grid inset lewat galleryBottomInset,
- * scrub, selection bar rute) membaca angka ini lewat
- * bottomChromeHeight, jadi tidak ada yang lompat.
+ * Tinggi pill navigasi melayang kalav2 (dock 64dp, margin samping
+ * 12dp, margin bawah 10dp + inset gestur): tab aktif pill Biru Rumah
+ * penuh teks putih, tab lain muted. Bobby 2 Jan 2027: sesuaikan
+ * kalav2, menggantikan bar flat ala X. Semua pemakai (grid inset
+ * lewat galleryBottomInset, scrub, selection bar rute) membaca angka
+ * ini lewat bottomChromeHeight, jadi tidak ada yang lompat.
  */
 val BottomBarHeight: Dp = 64.dp
 val BottomBarHeightLarge: Dp = 72.dp
 
 /**
- * Geometri bar rata tepi, satu sumber untuk bar, indikator, ripple,
- * dan target sentuh. Di 390dp: bar 390x64dp sudut nol, item 78dp,
- * indikator aktif pill 56x32dp di belakang ikon 24dp, label 12sp di
- * bawahnya — anatomi ShortNavigationBar M3 Expressive, bukan titik
- * kecil yang hilang di atas glass. Rail memakai indikator yang sama.
+ * Geometri pill melayang kalav2, satu sumber untuk bar, indikator,
+ * ripple, dan target sentuh. Di 390dp: pill 366x64dp radius penuh,
+ * item 70,8dp, pill aktif 64,8x52dp berisi ikon 22dp + label 11sp.
+ * Rail layar lebar memakai indikator M3 56x32dp yang terpisah.
  */
 internal object DockGeometry {
-    val outerHorizontal = 0.dp
+    val outerHorizontal = 12.dp
     val outerTop = 0.dp
-    val outerBottom = 0.dp
-    val capsuleHorizontalPadding = 0.dp
-    val capsuleVerticalPadding = 0.dp
-    val pillInsetHorizontal = 11.dp
+    val outerBottom = 10.dp
+    val capsuleHorizontalPadding = 6.dp
+    val capsuleVerticalPadding = 6.dp
+    val pillInsetHorizontal = 3.dp
     val indicatorWidth = 56.dp
-    val indicatorHeight = 32.dp
-    val icon = 24.dp
-    val iconLabelGap = 2.dp
-    /** Label bar 12sp standar navigasi; diskalakan mengikuti preferensi font. */
-    const val labelFontSizeSp = 12f
+    val indicatorHeight = 52.dp
+    val icon = 22.dp
+    val iconLabelGap = 1.dp
+    /** Label dock kalav2 10.5px/750; lantai Android 11sp. */
+    const val labelFontSizeSp = 11f
     const val labelLineHeightRatio = 1.2f
     // Rail anatomy (M3 navigation rail): indikator 56x32dp di belakang
     // ikon saja, label di bawahnya. Item 52dp, compact 48dp.
@@ -146,14 +144,15 @@ internal object DockGeometry {
     val railItemHeight = 52.dp
     val railCompactItemHeight = 48.dp
 
-    fun capsuleWidth(containerWidth: Dp): Dp = containerWidth
+    fun capsuleWidth(containerWidth: Dp): Dp = containerWidth - outerHorizontal * 2
 
     fun capsuleHeight(chromeHeight: Dp): Dp = chromeHeight
 
-    /** Bar rata tepi tidak punya radius. */
-    fun capsuleRadius(chromeHeight: Dp): Dp = 0.dp
+    /** Pill penuh: radius separuh tinggi dock. */
+    fun capsuleRadius(chromeHeight: Dp): Dp = chromeHeight / 2
 
-    fun itemWidth(containerWidth: Dp, count: Int): Dp = containerWidth / count
+    fun itemWidth(containerWidth: Dp, count: Int): Dp =
+        (containerWidth - outerHorizontal * 2 - capsuleHorizontalPadding * 2) / count
 
     /** Lebar wash tekan/fokus di dalam item. */
     fun pillWidth(containerWidth: Dp, count: Int): Dp =
@@ -205,7 +204,8 @@ internal fun dockLabelStyle() = MaterialTheme.typography.labelSmall.copy(
 @Composable
 internal fun galleryBottomInset(visible: Boolean, largeTargets: Boolean, labels: Boolean): Dp =
     if (!visible) 8.dp else bottomChromeHeight(largeTargets, labels, effectiveChromeFontScale()) +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+        DockGeometry.outerBottom + 10.dp
 
 /** Satu aksi seleksi: id logika + tampilan + handler permukaan asal. */
 data class SelectionAction(
@@ -244,8 +244,8 @@ fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
 }
 
 /**
- * One flat edge-to-edge glass bar for navigation and selection,
- * including the system gesture inset. Tidak melayang, tidak kapsul.
+ * Pill glass melayang kalav2 untuk navigasi dan seleksi; seleksi
+ * menggantikan navigasi di pill yang sama, tidak menumpuk bar lain.
  */
 @Composable
 fun RayaBottomBar(
@@ -408,15 +408,11 @@ private fun NavRow(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     motionEffectsSpec(motion), label = "navTint",
                 )
-                // Touch bounds are the whole item (78,5x48dp at 390dp);
-                // press/focus feedback is painted on the inset pill
-                // (70,5x44dp), exactly where the active indicator sits.
-                val dockPressed by interaction.collectIsPressedAsState()
-                val dockFocused by interaction.collectIsFocusedAsState()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                // Item aktif = pill Biru Rumah penuh (kalav2): ikon +
+                // label putih di dalam pill 52dp; item lain muted
+                // transparan. Target sentuh tetap seluruh item.
                 Box(
-                    Modifier.fillMaxSize()
-                        .pressScale(interaction, pressedScale = .96f)
+                    Modifier.weight(1f).fillMaxHeight()
                         .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
                             if (hapticsEnabled && !selectedTab) {
                                 haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
@@ -430,46 +426,33 @@ private fun NavRow(
                             if (!showLabels || compactLabels) contentDescription = option.label
                         },
                 ) {
-                    if (dockPressed || dockFocused) Box(
-                        Modifier.align(Alignment.TopCenter)
-                            .padding(top = 4.dp)
-                            .width(DockGeometry.indicatorWidth)
-                            .height(DockGeometry.indicatorHeight)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                    )
                 Column(
-                    Modifier.fillMaxSize().padding(vertical = 4.dp),
+                    Modifier.fillMaxSize()
+                        .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = DockGeometry.capsuleVerticalPadding)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (highlighted) MaterialTheme.colorScheme.primary
+                            else Color.Transparent,
+                        )
+                        .pressScale(interaction, pressedScale = .96f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
                 ) {
-                    // Indikator aktif M3 Expressive: pill 56x32
-                    // secondaryContainer di belakang ikon. Ini yang
-                    // bikin tab aktif kebaca sekilas di atas glass.
-                    Box(
-                        Modifier.width(DockGeometry.indicatorWidth)
-                            .height(DockGeometry.indicatorHeight)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (highlighted) MaterialTheme.colorScheme.primaryContainer
-                                else Color.Transparent,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         RayaIcon(
                             tabIcon(option, highlighted), contentDescription = null,
                             modifier = Modifier.size(DockGeometry.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                            tint = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else tint,
+                            tint = if (highlighted) MaterialTheme.colorScheme.onPrimary else tint,
                         )
                         if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
-                            Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 2.dp),
+                            Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-2).dp),
                         )
                     }
                     if (showLabels && !compactLabels) Text(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = dockLabelStyle(),
-                        fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (highlighted) MaterialTheme.colorScheme.primary else tint,
+                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                        color = if (highlighted) MaterialTheme.colorScheme.onPrimary else tint,
                         autoSize = if (effectiveChromeFontScale() > 1.3f)
                             TextAutoSize.StepBased(minFontSize = 9.sp,
                                 maxFontSize = dockLabelFontSizeSp().coerceAtLeast(9f).sp,
@@ -477,7 +460,6 @@ private fun NavRow(
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
                 }
                 }
             } }
@@ -834,24 +816,41 @@ private fun DockedActionBar(
     glassEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // Normal navigation keeps the 1.0 glass and its full-width inset.
-    // Selection, high contrast and routes without a source use solid chrome.
+    // Pill melayang kalav2: margin samping 12dp, bawah 10dp + inset
+    // gestur, radius penuh, border hairline, bayangan rapat. Glass
+    // hanya di pill ini; seleksi/kontras tinggi solid geometri sama.
     val palette = MaterialTheme.colorScheme
     val glassActive = glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null
-    Column(
-        modifier.fillMaxWidth().then(
-            if (glassActive) Modifier.rayaBarGlass(enabled = true)
-            else Modifier.background(palette.surface),
-        ),
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(
+        modifier.fillMaxWidth()
+            .padding(
+                start = DockGeometry.outerHorizontal,
+                end = DockGeometry.outerHorizontal,
+                bottom = navBottom + DockGeometry.outerBottom,
+            ),
     ) {
-        if (highContrast || opaque) HorizontalDivider(
-            thickness = 0.5.dp,
-            color = palette.onSurface.copy(alpha = 0.28f),
-        )
-        Box(Modifier.fillMaxWidth().height(height)) {
+        Box(
+            Modifier.fillMaxWidth().height(height)
+                .shadow(16.dp, RoundedCornerShape(50), clip = false)
+                .clip(RoundedCornerShape(50))
+                .then(
+                    if (glassActive) Modifier.rayaBarGlass(enabled = true)
+                    else Modifier.background(
+                        if (opaque || highContrast) palette.surface
+                        else palette.surface.copy(alpha = 0.97f),
+                    ),
+                )
+                .border(
+                    1.dp,
+                    if (highContrast) palette.onSurface.copy(alpha = 0.35f)
+                    else palette.outlineVariant,
+                    RoundedCornerShape(50),
+                )
+                .padding(horizontal = DockGeometry.capsuleHorizontalPadding),
+        ) {
             content()
         }
-        Spacer(Modifier.navigationBarsPadding())
     }
 }
 

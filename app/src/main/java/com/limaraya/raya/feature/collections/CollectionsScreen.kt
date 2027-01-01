@@ -98,6 +98,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1715,51 +1716,56 @@ private fun CollectionCreateAction(
 private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxWidth()) {
+    // Rak Kamu = pill segmented kalav2, bukan underline ala media
+    // sosial: track tonal, aktif pill Biru Rumah teks putih.
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter, vertical = Bloom.step)
+            .clip(RoundedCornerShape(50))
+            .background(colors.surfaceContainerHigh)
+            .padding(Bloom.fine),
+    ) {
+        // Lebar item dihitung, bukan weight di dalam horizontalScroll:
+        // weight butuh lebar terbatas, scroll memberi lebar tak terbatas.
+        // Font besar memperlebar item dan track mulai bergeser.
+        val shelves = LibraryShelf.entries
+        val fontScale = LocalDensity.current.fontScale
+        val distributed = (maxWidth - Bloom.fine * (shelves.size - 1)) / shelves.size
+        val itemWidth = maxOf(distributed, 56.dp * fontScale.coerceAtLeast(1f))
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            Modifier.horizontalScroll(scroll).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibraryShelf.entries.forEach { shelf ->
-                val active = shelf == selected
-                val bringIntoView = remember { BringIntoViewRequester() }
-                LaunchedEffect(active) {
-                    if (active) bringIntoView.bringIntoView()
-                }
-                Box(
-                    Modifier.widthIn(min = 56.dp).heightIn(min = Bloom.target)
-                        .bringIntoViewRequester(bringIntoView)
-                        .selectable(
-                            selected = active,
-                            role = Role.Tab,
-                            onClick = { onSelect(shelf) },
-                        )
-                        .padding(horizontal = Bloom.step, vertical = Bloom.fine),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            shelf.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            Modifier.width(24.dp).height(3.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) colors.primary else colors.surface.copy(alpha = 0f)),
-                        )
-                    }
-                }
+        shelves.forEach { shelf ->
+            val active = shelf == selected
+            val bringIntoView = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) {
+                if (active) bringIntoView.bringIntoView()
+            }
+            Box(
+                Modifier.width(itemWidth).heightIn(min = Bloom.target)
+                    .bringIntoViewRequester(bringIntoView)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) colors.primary else Color.Transparent)
+                    .selectable(
+                        selected = active,
+                        role = Role.Tab,
+                        onClick = { onSelect(shelf) },
+                    )
+                    .padding(horizontal = Bloom.step, vertical = Bloom.step),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    shelf.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
-        Box(Modifier.fillMaxWidth().height(0.5.dp)
-            .background(colors.outlineVariant.copy(alpha = 0.6f)),
-        )
+        }
     }
 }
 

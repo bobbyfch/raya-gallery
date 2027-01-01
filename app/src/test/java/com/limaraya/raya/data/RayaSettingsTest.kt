@@ -336,17 +336,17 @@ class RayaSettingsTest {
         assertEquals(
             listOf(
                 AccentMode.Samudra, AccentMode.BenangMerah, AccentMode.Matahari,
-                AccentMode.CahayaPersik, AccentMode.Glasier, AccentMode.RuangHijau,
+                AccentMode.Glasier, AccentMode.RuangHijau, AccentMode.CahayaPersik,
             ),
             AccentMode.offered,
         )
         assertEquals(AccentMode.Samudra, RayaPrefs().accentMode)
         assertEquals(0xFF2948B8, accentSeedArgb(AccentMode.Samudra, 0L))
-        assertEquals(0xFF8B263E, accentSeedArgb(AccentMode.BenangMerah, 0L))
-        assertEquals(0xFFE9BD42, accentSeedArgb(AccentMode.Matahari, 0L))
-        assertEquals(0xFF914F69, accentSeedArgb(AccentMode.CahayaPersik, 0L))
-        assertEquals(0xFF397579, accentSeedArgb(AccentMode.Glasier, 0L))
-        assertEquals(0xFF536B56, accentSeedArgb(AccentMode.RuangHijau, 0L))
+        assertEquals(0xFFE63A2E, accentSeedArgb(AccentMode.BenangMerah, 0L))
+        assertEquals(0xFF131A3A, accentSeedArgb(AccentMode.Matahari, 0L))
+        assertEquals(0xFFFFB25E, accentSeedArgb(AccentMode.CahayaPersik, 0L))
+        assertEquals(0xFF8195E7, accentSeedArgb(AccentMode.Glasier, 0L))
+        assertEquals(0xFFFF7A66, accentSeedArgb(AccentMode.RuangHijau, 0L))
         // Aksen lama ke warna member terdekat; Material You/kustom ke Nila.
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("MaterialYou"))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Kustom"))

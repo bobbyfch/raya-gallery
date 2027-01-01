@@ -29,11 +29,11 @@ Raya works offline on Android 11 and later. No account or ads.
 | **Cleanup** | Find exact duplicates, similar shots and possibly blurry photos; review before moving anything to Trash. Indexing yields to browsing. |
 | **Edit** | Start with a film preset, fine-tune the curves and save a separate copy. |
 | **Share** | Make a collage or cover sensitive details before sending a copy. |
-| **Personalize** | Reorder the tabs and choose a light, dark or AMOLED theme. |
+| **Personalize** | Reorder the tabs, pick a Limaraya mascot or your own photo, and choose a light, dark or AMOLED theme. |
 
 ## Development candidate
 
-The in-development **1.1.0 candidate** adds smarter RAW and recording search, typo tolerance, batch conversion, reusable export profiles, cache clearing and safer background/thermal handling. It is separate from the latest stable download. [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
+**1.2.0** aligns Raya with Kala: floating glass navigation, left-aligned titles, six Kala colors with matching launcher icons, and five vector Limaraya mascot avatars instead of bundled portrait files. [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
 
 ## Install
 

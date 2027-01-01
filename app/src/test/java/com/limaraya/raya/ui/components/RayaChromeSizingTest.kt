@@ -56,33 +56,28 @@ class RayaChromeSizingTest {
         assertEquals(105.6.dp, large)
     }
 
-    @Test fun flatBarGeometryAt390dp() {
-        // Bar rata tepi ala X: full-width, tanpa margin melayang,
-        // sudut nol, garis rambut di atas. Bukan kapsul.
-        assertEquals(0.dp, DockGeometry.outerHorizontal)
+    @Test fun floatingPillGeometryAt390dp() {
+        // Pill melayang kalav2: margin 12/10, radius penuh, padding 6.
+        assertEquals(12.dp, DockGeometry.outerHorizontal)
         assertEquals(0.dp, DockGeometry.outerTop)
-        assertEquals(0.dp, DockGeometry.outerBottom)
-        assertEquals(390.dp, DockGeometry.capsuleWidth(390.dp))
+        assertEquals(10.dp, DockGeometry.outerBottom)
+        assertEquals(366.dp, DockGeometry.capsuleWidth(390.dp))
         assertEquals(64.dp, DockGeometry.capsuleHeight(BottomBarHeight))
-        assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeight))
+        assertEquals(32.dp, DockGeometry.capsuleRadius(BottomBarHeight))
         assertEquals(72.dp, DockGeometry.capsuleHeight(BottomBarHeightLarge))
-        assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeightLarge))
-        // Five items: each 78dp wide, touch target is the full
-        // item height (64dp, large 72dp), always >= 48dp.
-        assertEquals(78.dp, DockGeometry.itemWidth(390.dp, 5))
-        assertEquals(56.dp, DockGeometry.pillWidth(390.dp, 5))
-        assertEquals(56.dp, DockGeometry.pillHeight(BottomBarHeight))
-        assertEquals(64.dp, DockGeometry.pillHeight(BottomBarHeightLarge))
+        assertEquals(36.dp, DockGeometry.capsuleRadius(BottomBarHeightLarge))
+        // Lima item di dalam pill: (366-12)/5 = 70.8dp, target sentuh
+        // seluruh tinggi dock, selalu >= 48dp.
+        assertEquals(70.8.dp, DockGeometry.itemWidth(390.dp, 5))
         assertEquals(64.dp, DockGeometry.touchHeight(BottomBarHeight))
         assertEquals(72.dp, DockGeometry.touchHeight(BottomBarHeightLarge))
         assertTrue(DockGeometry.touchHeight(BottomBarHeight) >= 48.dp)
-        assertEquals(0.dp, DockGeometry.capsuleHorizontalPadding)
-        assertEquals(0.dp, DockGeometry.capsuleVerticalPadding)
-        // Indikator pill 56x32 + gap 2 + label 11sp di dalam bar 64dp.
-        assertEquals(24.dp, DockGeometry.icon)
-        assertEquals(12f, DockGeometry.labelFontSizeSp)
-        assertEquals(56.dp, DockGeometry.indicatorWidth)
-        assertEquals(32.dp, DockGeometry.indicatorHeight)
+        assertEquals(6.dp, DockGeometry.capsuleHorizontalPadding)
+        assertEquals(6.dp, DockGeometry.capsuleVerticalPadding)
+        // Ikon 22 + label 11sp di dalam pill aktif 52dp.
+        assertEquals(22.dp, DockGeometry.icon)
+        assertEquals(11f, DockGeometry.labelFontSizeSp)
+        assertEquals(52.dp, DockGeometry.indicatorHeight)
         // Rail anatomy unchanged: 72dp rail, 56x32dp indicator behind
         // the icon only, label below.
         assertEquals(72, com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP)

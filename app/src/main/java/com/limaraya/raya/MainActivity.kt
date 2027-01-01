@@ -213,6 +213,7 @@ import com.limaraya.raya.ui.components.GalleryMotion
 import com.limaraya.raya.ui.components.GalleryOpenIntent
 import com.limaraya.raya.ui.components.LocalGalleryOpenIntent
 import com.limaraya.raya.ui.components.LocalGalleryPredictiveMotion
+import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.theme.RayaTheme
 
 private data class TransferRequest(
@@ -1752,7 +1753,11 @@ private fun RayaApp(
                             incoming == null && vmSelected.isEmpty() && !hideTabNavigation &&
                             (tab != RayaTab.Collections || collectionRootVisible),
                         drawerContent = {
-                            ModalDrawerSheet(Modifier.widthIn(max = 300.dp)) {
+                            ModalDrawerSheet(
+                                Modifier.widthIn(max = 320.dp),
+                                drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    topEnd = Bloom.sheetRadius, bottomEnd = Bloom.sheetRadius),
+                            ) {
                                 ProfileDrawerContent(
                                     onOpenSettings = { closeDrawerThen { backStack.pushRoute(Route.Settings()) } },
                                     onOpenFavorites = { closeDrawerThen { backStack.pushRoute(Route.Favorites) } },

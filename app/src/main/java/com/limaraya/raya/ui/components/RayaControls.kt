@@ -135,9 +135,9 @@ internal fun <T> RayaSegmented(
                             .clip(PillShape)
                             .background(
                                 when {
+                                    active -> colors.primary
                                     pressed || focused ->
                                         colors.onSurface.copy(alpha = 0.08f)
-                                    active -> colors.surface
                                     else -> Color.Transparent
                                 }
                             )
@@ -157,7 +157,7 @@ internal fun <T> RayaSegmented(
                                 icon,
                                 null,
                                 Modifier.size(Bloom.smallIcon),
-                                tint = if (active) colors.primary else colors.onSurfaceVariant,
+                                tint = if (active) colors.onPrimary else colors.onSurfaceVariant,
                             )
                             Spacer(Modifier.width(Bloom.fine))
                         }
@@ -167,7 +167,7 @@ internal fun <T> RayaSegmented(
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = when {
                                 !enabled -> colors.onSurface.copy(alpha = 0.38f)
-                                active -> colors.onSurface
+                                active -> colors.onPrimary
                                 else -> colors.onSurfaceVariant
                             },
                             maxLines = 1,
@@ -215,8 +215,8 @@ internal fun RayaChoiceChip(
                 .clip(PillShape)
                 .background(
                     when {
+                        selected -> colors.primary
                         pressed || focused -> colors.onSurface.copy(alpha = 0.10f)
-                        selected -> colors.primaryContainer
                         else -> colors.surfaceContainerHigh
                     }
                 )
@@ -234,7 +234,7 @@ internal fun RayaChoiceChip(
                     icon,
                     null,
                     Modifier.size(Bloom.smallIcon),
-                    tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(Bloom.fine))
             } else if (leading != null) {
@@ -247,7 +247,7 @@ internal fun RayaChoiceChip(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = when {
                     !enabled -> colors.onSurface.copy(alpha = 0.38f)
-                    selected -> colors.onPrimaryContainer
+                    selected -> colors.onPrimary
                     else -> colors.onSurfaceVariant
                 },
                 maxLines = 1,

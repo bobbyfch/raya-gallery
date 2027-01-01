@@ -21,7 +21,8 @@ class PersonaTest {
 
     @Test
     fun suggestedColorPairsWithAvatar() {
-        assertEquals(AccentMode.BenangMerah, RayaPersona.Sarah.suggestedAccent)
+        assertEquals(AccentMode.Samudra, RayaPersona.Sarah.suggestedAccent)
+        assertEquals(AccentMode.BenangMerah, RayaPersona.Kirana.suggestedAccent)
         assertEquals(AccentMode.Glasier, RayaPersona.Naya.suggestedAccent)
     }
 
@@ -30,7 +31,7 @@ class PersonaTest {
         // Belum memilih warna sendiri: saran avatar menang.
         assertEquals(
             AccentMode.BenangMerah,
-            welcomeSuggestedAccent(RayaPersona.Sarah, AccentMode.Samudra, false),
+            welcomeSuggestedAccent(RayaPersona.Kirana, AccentMode.Samudra, false),
         )
         // Sekali memilih manual: ganti avatar tidak mengutak-atik warna.
         assertEquals(
@@ -49,17 +50,17 @@ class PersonaTest {
     }
 
     @Test
-    fun avatarModeDefaultsToOrangAndRoundTrips() {
+    fun avatarModeAlwaysMascot() {
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug(null))
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("asing"))
-        assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("pet"))
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("tumbuhan"))
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("instrumen"))
         assertEquals("orang", AvatarMode.Orang.slug)
         assertEquals(4, AvatarMode.entries.size)
-        // Migrasi avatar tidak menyentuh mode: pengguna lama mode Pet
-        // tetap Pet, hanya karakternya yang pindah ke Sarah.
-        assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
+        // Mode lama Pet/Tumbuhan/Instrumen semua jadi maskot member
+        // yang sama; persona pengguna tidak berubah.
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("pet"))
     }
 
     @Test

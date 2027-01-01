@@ -76,7 +76,7 @@ internal fun albumPaneWidthsDp(contentWidthDp: Int): Pair<Int, Int> {
 
 internal const val ALBUM_GRID_EDGE_DP = 16
 internal const val ALBUM_GRID_GAP_DP = 16
-internal const val ALBUM_COVER_CORNER_DP = 18
+internal const val ALBUM_COVER_CORNER_DP = 22
 
 internal fun adaptiveAlbumColumnLimit(widthDp: Int): Int =
     ((widthDp - ALBUM_GRID_EDGE_DP) / 64).coerceIn(1, 5)

@@ -45,11 +45,11 @@ enum class AccentMode {
         get() = when (this) {
             MaterialYou -> "Material You"
             Samudra -> "Nila"
-            BenangMerah -> "Lembayung"
-            Matahari -> "Kencana"
-            CahayaPersik -> "Arunika"
-            Glasier -> "Tirta"
-            RuangHijau -> "Rimba"
+            BenangMerah -> "Saga"
+            Matahari -> "Bulan"
+            CahayaPersik -> "Kencana"
+            Glasier -> "Pusaran"
+            RuangHijau -> "Tetes"
             Langit -> t("Sky", "Langit")
             Kunyit -> t("Gold", "Emas")
             MerahMuda -> t("Pink", "Merah muda")
@@ -80,7 +80,7 @@ enum class AccentMode {
     companion object {
         /** Enam warna tema yang ditawarkan; urutan = urutan picker. */
         val offered: List<AccentMode> = listOf(
-            Samudra, BenangMerah, Matahari, CahayaPersik, Glasier, RuangHijau,
+            Samudra, BenangMerah, Matahari, Glasier, RuangHijau, CahayaPersik,
         )
 
         /**
@@ -190,14 +190,15 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
  */
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
+    // Enam warna kalav2: lima shapes v6 + amber aksen. Seed terang
+    // (coral/amber/biru lembut) digelapkan accentScheme sampai
+    // kontras 4.5:1, jadi skema tetap terbaca.
     AccentMode.Samudra -> 0xFF2948B8
-    AccentMode.BenangMerah -> 0xFF8B263E
-    // Emas Matahari persis palet Kala; accentScheme menggelapkan/
-    // menerangkan seed sampai kontras 4.5:1, jadi skema tetap terbaca.
-    AccentMode.Matahari -> 0xFFE9BD42
-    AccentMode.CahayaPersik -> 0xFF914F69
-    AccentMode.Glasier -> 0xFF397579
-    AccentMode.RuangHijau -> 0xFF536B56
+    AccentMode.BenangMerah -> 0xFFE63A2E
+    AccentMode.Matahari -> 0xFF131A3A
+    AccentMode.CahayaPersik -> 0xFFFFB25E
+    AccentMode.Glasier -> 0xFF8195E7
+    AccentMode.RuangHijau -> 0xFFFF7A66
     AccentMode.Langit -> 0xFF397CC1
     AccentMode.Rimba -> 0xFF4E7A3A
     AccentMode.Senja -> 0xFFD85C4C

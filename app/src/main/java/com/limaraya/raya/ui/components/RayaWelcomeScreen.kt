@@ -63,7 +63,7 @@ internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
  * Sambutan dua langkah. Langkah 1 avatar + warna tema: dua keputusan
- * ringan satu layar tanpa tab, seksi Orang/Pet/Punyamu sendiri
+ * ringan satu layar tanpa tab, maskot shapes v6 + punyamu sendiri
  * dengan bahasa yang sama seperti dialog Avatar, warna mengikuti saran
  * avatar sampai pengguna memilih warna sendiri.
  * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
@@ -175,8 +175,8 @@ internal fun RayaWelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("Person, pet, or your own. Change anytime in Settings.",
-                        "Orang, pet, atau punyamu sendiri. Bisa diganti kapan pun di Pengaturan."),
+                    t("A Limaraya mascot, or your own photo. Change anytime in Settings.",
+                        "Maskot Limaraya, atau fotomu sendiri. Bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -191,15 +191,13 @@ internal fun RayaWelcomeScreen(
                     Text(persona.label, style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
-                        if (persona == RayaPersona.You)
-                            t("Your own photo and name", "Foto dan namamu sendiri")
-                        else avatarMode.label,
+                        persona.shapeLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant, maxLines = 1,
                     )
                 }
                 // Satu halaman tanpa tab, bahasa yang sama dengan dialog
-                // Avatar: seksi Orang, Pet, Punyamu sendiri.
+                // Avatar: maskot berlima + Foto saya / Kamu.
                 AvatarPickerSections(
                     selectedPersona = persona,
                     selectedMode = avatarMode,

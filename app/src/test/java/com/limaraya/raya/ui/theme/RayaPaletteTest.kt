@@ -24,15 +24,15 @@ class RayaPaletteTest {
         assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
     }
 
-    @Test fun kiranaGoldSeedStaysExactAndSchemeStaysReadable() {
-        assertEquals(0xFFE9BD42L, accentSeedArgb(AccentMode.Matahari, 0))
+    @Test fun bulanNavySeedStaysExactAndSchemeStaysReadable() {
+        assertEquals(0xFF131A3AL, accentSeedArgb(AccentMode.Matahari, 0))
         for (dark in listOf(false, true)) {
             val scheme = rayaPresetColors(AccentMode.Matahari, 0, dark, false)
             assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
             assertTrue(contrastRatio(scheme.onPrimary, scheme.primary) >= 4.5f)
         }
         assertEquals(
-            listOf(0xFF2948B8L, 0xFF8B263EL, 0xFFE9BD42L, 0xFF914F69L, 0xFF397579L, 0xFF536B56L),
+            listOf(0xFF2948B8L, 0xFFE63A2EL, 0xFF131A3AL, 0xFF8195E7L, 0xFFFF7A66L, 0xFFFFB25EL),
             AccentMode.offered.map { accentSeedArgb(it, 0) },
         )
     }

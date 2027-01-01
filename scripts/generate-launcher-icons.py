@@ -116,29 +116,38 @@ def catalog():
     # takes dark petals in light appearance for contrast.
     for alias, key, bg, petals in MEMBER_ICONS:
         rows.append(Variant("Monochrome", alias, alias, key, bg, uniform(petals), key))
+    # Kencana amber kalav2: bidang amber, bunga navy (bukan ivory putih).
+    for i, v in enumerate(rows):
+        if v.alias == "Gold":
+            rows[i] = replace(v, background=("FFB25E", "F59A3D"),
+                              petals=uniform(("131A3A", "2948B8")), background_key="gold")
     # Each visible color owns its backing resource so it can have a night
     # variant without changing the appearance of any legacy hidden alias.
     return tuple(replace(v, background_key=v.key) if v.alias in APPEARANCE_ALIASES else v for v in rows)
 
 # Member editions (alias, key, background, petals). Bobby reuses Blue above.
+# Warna shapes v6 kalav2: Sarah biru rumah, Kirana merah, Aluna navy,
+# Naya biru lembut, Keira coral. Bunga cream/putih di atasnya.
 MEMBER_ICONS = (
-    ("Sarah", "sarah", ("8B263E", "4A1220"), ("F6D7DE", "E8A7B8")),
-    ("Kirana", "kirana", ("E9BD42", "C9962E"), ("5C3D05", "7A5510")),
-    ("Aluna", "aluna", ("914F69", "55263A"), ("F9E3DC", "E49C9D")),
-    ("Naya", "naya", ("397579", "1C4245"), ("D9F0EE", "9CC8C4")),
-    ("Keira", "keira", ("536B56", "2C3D2E"), ("E3EDDD", "B7C9AE")),
+    ("Sarah", "sarah", ("2948B8", "1E3796"), ("FFFFFF", "C7D2F5")),
+    ("Kirana", "kirana", ("E63A2E", "C6281E"), ("FFF6E8", "FFD9D2")),
+    ("Aluna", "aluna", ("131A3A", "0B1026"), ("F2F4FF", "A9BCFF")),
+    ("Naya", "naya", ("8195E7", "5B7FE8"), ("FFFFFF", "E8EDFC")),
+    ("Keira", "keira", ("FF7A66", "F05244"), ("FFF6E8", "FFE3DC")),
 )
 # Picker order is exactly six (Bobby + five members, 26 Dec 2026). The old
 # thirteen stay registered with their shipped paint for users who already
 # selected them; never force-disable an enabled legacy alias, and a legacy
 # installed icon stays until its owner picks a member icon.
+# Enam warna kalav2: lima shapes (Sarah = Blue/Biru Rumah) + amber.
+# Alias Sarah lama tetap terdaftar, tidak ditawarkan lagi.
 CURATED = {
     "Blue": ("Nila", "Samudra"),
-    "Sarah": ("Lembayung", "BenangMerah"),
-    "Kirana": ("Kencana", "Matahari"),
-    "Aluna": ("Arunika", "CahayaPersik"),
-    "Naya": ("Tirta", "Glasier"),
-    "Keira": ("Rimba", "RuangHijau"),
+    "Kirana": ("Saga", "BenangMerah"),
+    "Aluna": ("Bulan", "Matahari"),
+    "Naya": ("Pusaran", "Glasier"),
+    "Keira": ("Tetes", "RuangHijau"),
+    "Gold": ("Kencana", "CahayaPersik"),
 }
 LEGACY_CURATED = {
     "Blue": ("Nila", "Samudra"),
@@ -158,7 +167,7 @@ LEGACY_CURATED = {
 # Aliases that already shipped with fixed Light/Dark components stay
 # registered (incl. the retired white MonoBlue) so an enabled launcher
 # entry never vanishes; only CURATED is offered in the picker.
-APPEARANCE_ALIASES = tuple(LEGACY_CURATED) + ("MonoBlue",) + tuple(a for a, *_ in MEMBER_ICONS)
+APPEARANCE_ALIASES = tuple(LEGACY_CURATED) + ("MonoBlue", "Gold") + tuple(a for a, *_ in MEMBER_ICONS)
 VARIANTS = catalog()
 DEFAULT = VARIANTS[0]
 CATEGORIES = ("Chromatic","Monochrome","Midnight","Colorful")
@@ -171,10 +180,7 @@ def night_art(v):
         # Retired white edition: keep its shipped night paint for the
         # registered legacy alias; it is no longer offered in the picker.
         return replace(v, background=FAMILIES[0][5], petals=uniform(FAMILIES[0][6]))
-    if v.alias in {a for a, *_ in MEMBER_ICONS}:
-        if v.alias == "Kirana":
-            # Gold field deepens at night; petals turn cream to stay readable.
-            return replace(v, background=("8A6414", "4A3405"), petals=uniform(("FFF3D6", "F2D38A")))
+    if v.alias in {a for a, *_ in MEMBER_ICONS} or v.alias == "Gold":
         deeper = tuple(mix(c, "000000", .28) for c in v.background)
         return replace(v, background=deeper)
     if LEGACY_CURATED[v.alias][1] == "MaterialYou":

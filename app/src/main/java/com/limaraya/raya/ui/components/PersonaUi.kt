@@ -1,10 +1,6 @@
 package com.limaraya.raya.ui.components
 
 import android.content.Context
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,24 +12,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,38 +39,8 @@ import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.deriveAvatarIdentity
-import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.Bloom
-import com.limaraya.raya.ui.theme.LocalMotionMode
-
-/** Avatar bawaan mode Orang: slug -> drawable. */
-internal val builtinAvatarDrawables = mapOf(
-    "sarah" to R.drawable.avatar_sarah,
-    "kirana" to R.drawable.avatar_kirana,
-    "aluna" to R.drawable.avatar_aluna,
-    "naya" to R.drawable.avatar_naya,
-    "keira" to R.drawable.avatar_keira,
-)
-
-/** Avatar bawaan mode Pet: pasangan hewan tiap karakter, gaya sama. */
-internal val builtinPetAvatarDrawables = mapOf(
-    "sarah" to R.drawable.avatar_sarah_pet,
-    "kirana" to R.drawable.avatar_kirana_pet,
-    "aluna" to R.drawable.avatar_aluna_pet,
-    "naya" to R.drawable.avatar_naya_pet,
-    "keira" to R.drawable.avatar_keira_pet,
-)
-
-
-
-internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
-    when (mode) {
-        AvatarMode.Orang -> builtinAvatarDrawables
-        AvatarMode.Pet -> builtinPetAvatarDrawables
-        // Mode lama Tumbuhan/Instrumen dimigrasikan ke Orang.
-        AvatarMode.Tumbuhan, AvatarMode.Instrumen -> builtinAvatarDrawables
-    }[slug] ?: R.drawable.avatar_sarah
 
 /**
  * Terapkan avatar saja: identitas visual, tidak menyentuh warna tema,
@@ -135,21 +95,16 @@ internal fun PersonaAvatarCircle(
     mode: AvatarMode = AvatarMode.Orang,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(if (persona == RayaPersona.You) colors.primaryContainer else Color.White),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (persona == RayaPersona.You) {
+    if (persona == RayaPersona.You) {
+        Box(
+            Modifier.size(size).clip(CircleShape).background(colors.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
             FlowerMotif(Modifier.size(size * 0.52f), color = colors.onPrimaryContainer)
-        } else {
-            Image(
-                painter = painterResource(builtinAvatarDrawable(persona.slug, mode)),
-                contentDescription = null,
-                modifier = Modifier.size(size),
-                contentScale = ContentScale.Fit,
-            )
         }
+    } else {
+        // Maskot shapes v6 vektor; mode lama apa pun tampil maskot sama.
+        MascotAvatar(persona, size)
     }
 }
 
@@ -161,10 +116,10 @@ internal fun personaRingColor(persona: RayaPersona): Color {
 }
 
 /**
- * Pemilih avatar grid 3 per baris disambung tanpa label kategori
- * (vonis Bobby 28 Des 2026): sel foto sendiri lingkaran sejajar
- * ubin lain, lalu Orang berlima, Pet berlima, Kamu. 12 sel =
- * 4 baris persis. Terpilih = cincin + centang persis satu ubin.
+ * Pemilih avatar maskot: berlima sejajar satu baris (geometri terkunci,
+ * lingkaran sama persis, terpilih hanya ring + centang + label tebal,
+ * tidak pernah membesar/menggeser), lalu dua pill Foto saya / Kamu.
+ * Satu koleksi maskot shapes v6; tidak ada tab Orang/Pet lagi.
  */
 @Composable
 internal fun AvatarPickerSections(
@@ -178,104 +133,100 @@ internal fun AvatarPickerSections(
     ownPhotoSelected: Boolean = false,
     onOwnPhoto: (() -> Unit)? = null,
 ) {
-    val cells = buildList {
-        if (onOwnPhoto != null) add(null to null)
-        AvatarMode.offered.forEach { mode ->
-            RayaPersona.members.forEach { persona -> add(persona to mode) }
-        }
-        add(RayaPersona.You to selectedMode)
-    }
-    Column(modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-        cells.chunked(3).forEach { rowCells ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                rowCells.forEach { (persona, mode) ->
-                    Box(Modifier.weight(1f)) {
-                        if (persona == null || mode == null) {
-                            OwnPhotoTile(
-                                selected = ownPhotoSelected,
-                                onPick = { onOwnPhoto?.invoke() },
-                            )
-                        } else {
-                            AvatarChoiceTile(
-                                persona = persona,
-                                mode = mode,
-                                selected = !ownPhotoSelected &&
-                                    persona == selectedPersona && mode == selectedMode,
-                                onPick = { onPick(persona, mode) },
-                                hapticsEnabled = hapticsEnabled,
-                                hapticIntensity = hapticIntensity,
-                                circle = 52.dp,
-                            )
-                        }
-                    }
+    Column(
+        modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+            RayaPersona.members.forEach { persona ->
+                Box(Modifier.weight(1f)) {
+                    AvatarChoiceTile(
+                        persona = persona,
+                        selected = !ownPhotoSelected && persona == selectedPersona,
+                        onPick = { onPick(persona, AvatarMode.Orang) },
+                        hapticsEnabled = hapticsEnabled,
+                        hapticIntensity = hapticIntensity,
+                    )
                 }
-                repeat(3 - rowCells.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            if (onOwnPhoto != null) {
+                AvatarPillChoice(
+                    label = t("My photo", "Foto saya"),
+                    icon = R.drawable.ic_raya_image_regular,
+                    selected = ownPhotoSelected,
+                    modifier = Modifier.weight(1f),
+                    onPick = onOwnPhoto,
+                )
+            }
+            AvatarPillChoice(
+                label = RayaPersona.You.label,
+                icon = null,
+                selected = !ownPhotoSelected && selectedPersona == RayaPersona.You,
+                modifier = Modifier.weight(1f),
+                onPick = { onPick(RayaPersona.You, AvatarMode.Orang) },
+            )
         }
         if (youActions != null) youActions()
     }
 }
 
-/** Sel foto sendiri: lingkaran ikon gambar, sejajar ubin avatar. */
+/** Pill pilihan Foto saya / Kamu: tinggi tetap, ring saat terpilih. */
 @Composable
-private fun OwnPhotoTile(selected: Boolean, onPick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
-        modifier = Modifier.fillMaxWidth()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onPick)
-            .padding(vertical = Bloom.fine),
-    ) {
-        Box(
-            Modifier.size(52.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(
-                    if (selected) Modifier.border(
-                        2.dp, MaterialTheme.colorScheme.primary, CircleShape,
-                    ) else Modifier,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            RayaIcon(
-                R.drawable.ic_raya_image_regular,
-                t("Use my photo", "Pakai foto saya"),
-                Modifier.size(Bloom.icon),
+private fun AvatarPillChoice(
+    label: String,
+    icon: Int?,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onPick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.height(48.dp).clip(PillShape)
+            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+            .then(
+                if (selected) Modifier.border(2.dp, colors.primary, PillShape) else Modifier,
             )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onPick)
+            .padding(horizontal = Bloom.gutter),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            RayaIcon(icon, null, Modifier.size(Bloom.smallIcon))
+            Spacer(Modifier.size(Bloom.step))
+        } else {
+            FlowerMotif(Modifier.size(18.dp))
+            Spacer(Modifier.size(Bloom.step))
         }
         Text(
-            t("My photo", "Foto saya"),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
         )
     }
 }
 
 /**
- * Satu ubin avatar: lingkaran 60dp berlatar warna pasangan, label di
- * bawah, cincin + centang saat terpilih. Character-select yang
- * delightful, bukan gamifikasi poin: terpilih membesar halus, bunga
- * mekar sekali, getaran ringan sekali. Mati/reduce-motion statis.
+ * Satu ubin maskot: lingkaran 52dp tetap, label satu baris tetap.
+ * Terpilih = ring Biru Rumah + centang overlay; ukuran dan posisi
+ * tidak berubah sedikit pun (vonis anjlok 28 Des 2026).
  */
 @Composable
 private fun AvatarChoiceTile(
     persona: RayaPersona,
-    mode: AvatarMode,
     selected: Boolean,
     onPick: () -> Unit,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
-    circle: androidx.compose.ui.unit.Dp = 60.dp,
 ) {
-    val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
-    val description = if (persona == RayaPersona.You) {
-        t("Avatar You, your own", "Avatar Kamu, punyamu sendiri")
-    } else {
-        t("Avatar ${persona.label}, ${mode.label}", "Avatar ${persona.label}, ${mode.label}")
-    }
+    val colors = MaterialTheme.colorScheme
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
         modifier = Modifier.fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .selectable(selected = selected, role = Role.RadioButton) {
@@ -286,53 +237,30 @@ private fun AvatarChoiceTile(
                 }
             }
             .semantics {
-                contentDescription = description
+                contentDescription = t(
+                    "Mascot avatar ${persona.label}", "Avatar maskot ${persona.label}")
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = Bloom.fine),
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            Box(contentAlignment = Alignment.Center) {
-                if (selected && motion == MotionMode.Penuh) {
-                    val bloom = remember(persona, mode) { Animatable(0f) }
-                    LaunchedEffect(persona, mode) {
-                        bloom.snapTo(0f)
-                        bloom.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
-                    }
-                    FlowerMotif(
-                        Modifier.size(circle).graphicsLayer {
-                            val f = bloom.value
-                            scaleX = 0.55f + 0.75f * f
-                            scaleY = 0.55f + 0.75f * f
-                            alpha = 0.55f * (1f - f)
-                            rotationZ = 24f * f
-                        },
-                        color = personaRingColor(persona),
-                    )
-                }
-                Box(
-                    Modifier.size(circle).clip(CircleShape)
-                        .border(
-                            if (selected) 2.dp else 1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant,
-                            CircleShape,
-                        )
-                        .padding(3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PersonaAvatarCircle(persona, circle - 6.dp, mode)
-                }
+            Box(
+                Modifier.size(52.dp).clip(CircleShape)
+                    .then(
+                        if (selected) Modifier.border(2.5.dp, colors.primary, CircleShape)
+                        else Modifier.border(1.dp, colors.outlineVariant, CircleShape),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                PersonaAvatarCircle(persona, 52.dp)
             }
             if (selected) {
                 Box(
-                    Modifier.size(20.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                    Modifier.size(20.dp).clip(CircleShape).background(colors.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     RayaIcon(
                         R.drawable.ic_raya_check_regular, null,
-                        Modifier.size(13.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        Modifier.size(13.dp), tint = colors.onPrimary,
                     )
                 }
             }
@@ -341,8 +269,7 @@ private fun AvatarChoiceTile(
             persona.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
         )
     }
 }
@@ -383,7 +310,7 @@ internal fun ThemeColorPicker(
                 if (isSelected) {
                     RayaIcon(
                         R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp),
-                        tint = Color.White,
+                        tint = if (seed.luminance() > 0.45f) Color(0xFF131A3A) else Color.White,
                     )
                 }
                 }

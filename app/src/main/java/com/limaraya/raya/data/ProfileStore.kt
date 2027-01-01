@@ -24,7 +24,7 @@ internal class ProfileStore(context: Context) {
     companion object {
         /**
          * Avatar bawaan tepat lima member Limaraya, tiga mode
-         * Orang/Pet/Tumbuhan (26 Des 2026). Slug = nama berkas
+         * Orang/Pet/Tumbuhan/Instrumen lama semua tampil sebagai maskot member yang sama. Slug = nama berkas
          * drawable, stabil. Slug avatar keenam lama ("bobby") dan
          * hewan/fantasi lama tidak ditawarkan lagi; tersimpannya
          * dimigrasi ke Sarah (default bawaan) dengan mode yang sama,
@@ -104,7 +104,7 @@ internal class ProfileStore(context: Context) {
         runCatching { personaFile.writeText(slug, Charsets.UTF_8) }
     }
 
-    /** Mode avatar Orang/Pet/Tumbuhan; pengguna lama default Orang. */
+    /** Mode avatar lama; semua slug bermigrasi ke maskot member yang sama. */
     fun loadAvatarMode(): AvatarMode = runCatching {
         AvatarMode.fromSlug(avatarModeFile.readText(Charsets.UTF_8).trim())
     }.getOrDefault(AvatarMode.Orang)
