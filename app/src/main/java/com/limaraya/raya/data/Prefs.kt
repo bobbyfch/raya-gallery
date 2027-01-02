@@ -6,14 +6,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore(name = "raya")
+private val Context.dataStore by preferencesDataStore(name = "raya", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 
 enum class ThemeMode {
     Sistem, Terang, Gelap, Amoled;
@@ -234,18 +235,25 @@ private const val ACCENT_MIRROR_PREFS = "raya_notifications"
 private const val ACCENT_MIRROR_KEY = "accent_argb"
 
 internal fun mirrorNotificationAccent(context: Context, argb: Int) {
-    val prefs = context.applicationContext
-        .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
-    if (prefs.getInt(ACCENT_MIRROR_KEY, 0) != argb) {
-        prefs.edit().putInt(ACCENT_MIRROR_KEY, argb).apply()
+    // runCatching: prefs hasil restore dengan tipe kunci berbeda
+    // melempar ClassCastException; cermin warna tidak boleh
+    // menjatuhkan flow prefs / builder notifikasi.
+    runCatching {
+        val prefs = context.applicationContext
+            .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getInt(ACCENT_MIRROR_KEY, 0) != argb) {
+            prefs.edit().putInt(ACCENT_MIRROR_KEY, argb).apply()
+        }
     }
 }
 
 /** Aksen tema terpilih untuk notifikasi; Samudra sebelum cermin terisi. */
 internal fun storedNotificationAccentArgb(context: Context): Int {
-    val argb = context.applicationContext
-        .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
-        .getInt(ACCENT_MIRROR_KEY, 0)
+    val argb = runCatching {
+        context.applicationContext
+            .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
+            .getInt(ACCENT_MIRROR_KEY, 0)
+    }.getOrDefault(0)
     return if (argb != 0) argb
         else notificationAccentArgb(AccentMode.Samudra, 0L)
 }
@@ -614,11 +622,11 @@ class PrefsStore(private val context: Context) {
 
     // File korup tidak boleh jadi crash loop tiap buka aplikasi:
     // jatuh ke bawaan, pola yang sama dengan store koleksi/album.
+    // catch sesudah map: .catch hanya menangkap error hulu, jadi
+    // ClassCastException dari tipe kunci yang berubah sesudah
+    // update/restore di dalam map wajib ditangkap di sini, bukan
+    // di depan map. Itu tidak boleh jadi crash loop tiap buka.
     val prefs: Flow<RayaPrefs> = context.dataStore.data
-        .catch { error ->
-            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
-            else throw error
-        }
         .map { p ->
         RayaPrefs(
             favorites = p[Keys.favorites] ?: emptySet(),
@@ -648,6 +656,9 @@ class PrefsStore(private val context: Context) {
                 notificationAccentArgb(prefs.accentMode, prefs.settings.customAccentArgb),
             )
         }
+    }.catch { error ->
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        emit(RayaPrefs())
     }
 
     suspend fun migrateFromV01IfNeeded() {

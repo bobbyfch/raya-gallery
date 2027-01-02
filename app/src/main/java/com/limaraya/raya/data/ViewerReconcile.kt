@@ -62,7 +62,10 @@ internal fun viewerRestoreWindow(
     val center = keys.indexOf(currentKey).takeIf { it >= 0 } ?: 0
     val from = (center - radius).coerceAtLeast(0)
     val to = (center + radius + 1).coerceAtMost(keys.size)
-    return keys.subList(from, to)
+    // ArrayList, bukan subList: hasil ini disimpan rememberSaveable;
+    // AbstractList$SubList tidak Serializable dan crash saat
+    // onSaveInstanceState sesudah Viewer dibuka lalu Home ditekan.
+    return ArrayList(keys.subList(from, to))
 }
 
 /** Bangun ulang daftar viewer dari kunci tersimpan sesudah process death. */

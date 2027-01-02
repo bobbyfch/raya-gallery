@@ -36,7 +36,7 @@ internal object FolderTransferReceipts {
 
     internal fun read(input: DataInputStream): FolderTransferReceipt? {
         if (input.readInt() != schema) return null
-        val mode = SelectionTransferMode.entries[input.readInt()]
+        val mode = SelectionTransferMode.entries.getOrNull(input.readInt()) ?: return null
         val progress = SelectionTransferProgress(
             total = input.readInt(), processed = input.readInt(), succeeded = input.readInt(),
             failed = input.readInt(), skipped = input.readInt(),

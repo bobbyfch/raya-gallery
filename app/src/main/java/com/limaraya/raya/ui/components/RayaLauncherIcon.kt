@@ -403,6 +403,20 @@ internal enum class RayaLauncherIcon(
          * Lewat antrean juga, dan tidak menimpa pilihan pengguna yang
          * sedang menunggu.
          */
+        /**
+         * MainActivity tidak punya filter LAUNCHER; hanya alias yang
+         * jadi entri launcher. Bila tidak ada satu pun alias aktif
+         * (kuirk OEM saat update, tulis state terputus), aplikasi
+         * hilang dari launcher tanpa jalan pulih. Aktifkan Blue.
+         */
+        fun ensureLauncherEntry(context: Context) {
+            runCatching {
+                if (selections.none { it.enabled(context) }) {
+                    Blue.enableOnly(context, LauncherIconAppearance.Auto)
+                }
+            }
+        }
+
         fun migrateRetiredWhiteIcon(context: Context) {
             if (pendingSelection(context) == null &&
                 enabledSelection(context).icon == MonoBlue) {

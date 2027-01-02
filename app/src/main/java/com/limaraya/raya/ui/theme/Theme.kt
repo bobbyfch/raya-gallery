@@ -390,14 +390,18 @@ fun RayaTheme(
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
             content = {
-                com.wexpa.liquidglass.LiquidGlassTheme(
-                    dark = finalColors.background.luminance() < 0.5f,
-                    background = finalColors.background,
-                    clarity = 0.35f,
-                    reduceTransparency = if (settings.highContrast) 1f else 0f,
-                    increaseContrast = if (settings.highContrast) 1f else 0f,
-                    content = content,
-                )
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    com.wexpa.liquidglass.LiquidGlassTheme(
+                        dark = finalColors.background.luminance() < 0.5f,
+                        background = finalColors.background,
+                        clarity = 0.35f,
+                        reduceTransparency = if (settings.highContrast) 1f else 0f,
+                        increaseContrast = if (settings.highContrast) 1f else 0f,
+                        content = content,
+                    )
+                } else {
+                    content()
+                }
             },
         )
     }

@@ -1,5 +1,14 @@
 # Raya Gallery
 
+## v1.3.5 — Ikon malam utuh, audit crash total
+
+- 🌼 Night-mode launcher flower no longer crops: the dark variants now sit inside the adaptive-icon safe zone like the light ones, and the icon gate checks all 101 launcher foregrounds, not just six.
+- 🛡️ Opening a photo then pressing Home no longer risks a save-state crash; viewer restore keys are stored in a serializable list.
+- 🛡️ Corrupt or restored settings can no longer crash-loop the app on open: settings flows fall back to defaults, a corrupt settings file self-repairs, and the cold-start update check and background grouping can never take the app down.
+- 🛡️ If no launcher icon alias is enabled after an update, Raya re-enables its default icon instead of vanishing from the launcher.
+- 🛡️ Oversized backup files, SVG files and print jobs are bounded before they can exhaust memory; a failed media query no longer wipes the current session as if the library were empty.
+- 🛡️ Vault re-add verifies the encrypted copy before the original may be deleted.
+
 ## v1.3.4 — Audit crash
 
 - 🛡️ CI now audits hidden-crash classes: missing drawables and duplicate lazy-list keys fail the build.

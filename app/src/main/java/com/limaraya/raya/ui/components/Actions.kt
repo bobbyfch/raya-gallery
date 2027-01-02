@@ -396,7 +396,7 @@ fun printPhoto(context: Context, uri: Uri, jobName: String): Boolean = runCatchi
                     android.graphics.BitmapFactory.decodeStream(it, null, bounds)
                 }
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 4096) {
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2480) {
                     sample *= 2
                 }
                 val decoded = context.contentResolver.openInputStream(uri)?.use {

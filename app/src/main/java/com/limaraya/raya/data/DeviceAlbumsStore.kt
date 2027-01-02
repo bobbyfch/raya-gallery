@@ -15,8 +15,9 @@ import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
-import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,7 @@ import kotlinx.coroutines.withContext
 
 internal const val DEVICE_ALBUM_AUTHORITY = "com.android.externalstorage.documents"
 private val createAlbumMutex = Mutex()
-private val Context.deviceAlbumsPrefs by preferencesDataStore(name = "raya_device_albums")
+private val Context.deviceAlbumsPrefs by preferencesDataStore(name = "raya_device_albums", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 private val folderRecordsKey = stringSetPreferencesKey("device_album_folders_v1")
 private val fatReservedNames = Regex("(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", RegexOption.IGNORE_CASE)
 
@@ -175,7 +176,7 @@ internal class DeviceAlbumsStore(context: Context) {
             else observeDeviceAlbumChanges(app, records).map { readVerifiedFolders(records) }
         }
         .distinctUntilChanged()
-        .catch { if (it is IOException) emit(emptyList()) else throw it }
+        .catch { if (it is kotlinx.coroutines.CancellationException) throw it else emit(emptyList()) }
         .flowOn(Dispatchers.IO)
 
     private fun readVerifiedFolders(records: List<DeviceAlbumRecord>): List<SelectionFolder> {

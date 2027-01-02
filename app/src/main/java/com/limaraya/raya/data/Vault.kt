@@ -677,7 +677,19 @@ object VaultStore {
         // Sudah ada di vault: kembalikan salinan yang ada, jangan buat
         // duplikat. Pemanggil tetap boleh meminta hapus file asli karena
         // salinan terenkripsi terverifikasi memang sudah tersimpan.
-        existing.firstOrNull { it.sourceKey == item.key }?.let { return it }
+        existing.firstOrNull { it.sourceKey == item.key }?.let { found ->
+            // Meta selamat bukan bukti file terenkripsi utuh. Caller
+            // boleh meminta hapus original sesudah ini, jadi buktikan
+            // dekripsi penuh ukurannya cocok; gagal = jangan kembalikan.
+            val verified = runCatching {
+                val file = itemFile(context, found.id)
+                file.isFile && FileInputStream(file).use { stream ->
+                    val plainSize = decryptStream(stream, NullSink, key)
+                    plainSize > 0 && (found.sizeBytes <= 0 || plainSize == found.sizeBytes)
+                }
+            }.getOrDefault(false)
+            return if (verified) found else null
+        }
         val verified = stageVerifiedCopy(context, item, key) ?: return null
         try {
             saveMeta(context, existing + verified, key)
@@ -982,6 +994,8 @@ object VaultStore {
             }
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null
         } finally {
             tmp.delete()
         }
@@ -993,6 +1007,8 @@ object VaultStore {
         return try {
             decodeSampled(tmp, maxSide)
         } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
             null
         } finally {
             tmp.delete()

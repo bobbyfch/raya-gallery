@@ -57,7 +57,7 @@ internal object OnboardingStore {
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun stage(context: Context): OnboardingStage {
-        val raw = prefs(context).getString(KEY_STAGE, null)
+        val raw = runCatching { prefs(context).getString(KEY_STAGE, null) }.getOrNull()
         return OnboardingStage.entries.firstOrNull { it.name == raw }
             ?: OnboardingStage.NotStarted
     }
@@ -65,13 +65,13 @@ internal object OnboardingStore {
     fun setStage(context: Context, stage: OnboardingStage) {
         // commit: tahap Started harus sudah di disk sebelum proses bisa
         // mati di tengah welcome, bukan menunggu flush apply.
-        prefs(context).edit().putString(KEY_STAGE, stage.name).commit()
+        runCatching { prefs(context).edit().putString(KEY_STAGE, stage.name).commit() }
     }
 
     fun flag(context: Context, key: String): Boolean =
-        prefs(context).getBoolean(key, false)
+        runCatching { prefs(context).getBoolean(key, false) }.getOrDefault(false)
 
     fun setFlag(context: Context, key: String, value: Boolean) {
-        prefs(context).edit().putBoolean(key, value).commit()
+        runCatching { prefs(context).edit().putBoolean(key, value).commit() }
     }
 }

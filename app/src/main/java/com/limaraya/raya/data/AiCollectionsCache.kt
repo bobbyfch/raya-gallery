@@ -115,6 +115,7 @@ internal object AiCollectionsCache {
                 val revision = input.readUTF()
                 require(revision.length == 64)
                 val action = input.readInt()
+                require(action in -2..AiCollectionAction.entries.lastIndex)
                 // -1 = terbaca tanpa label AI, -2 = gagal dibaca revisi ini.
                 val group = if (action < 0) null else {
                     val provider = input.readUTF().ifBlank { null }

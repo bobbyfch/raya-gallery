@@ -193,9 +193,11 @@ internal object AutoCollections {
     private const val KEY_PAUSED = "paused"
 
     fun isPaused(context: Context): Boolean {
-        val paused = context.applicationContext
-            .getSharedPreferences(PAUSED_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PAUSED, false)
+        val paused = runCatching {
+            context.applicationContext
+                .getSharedPreferences(PAUSED_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PAUSED, false)
+        }.getOrDefault(false)
         AutoCollectionsState.paused.value = paused
         return paused
     }
@@ -298,19 +300,25 @@ internal object AutoCollections {
      * berulang di belakang layar. Pemicu eksplisit pengguna tidak dibatasi.
      */
     @Synchronized fun enqueueThrottled(context: Context) {
-        if (isPaused(context)) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastThrottledEnqueueMs < 15 * 60_000) return
-        lastThrottledEnqueueMs = now
-        enqueue(context)
-        schedulePeriodic(context)
+        // Pengindeksan latar tidak boleh menjatuhkan proses UI:
+        // kegagalan init WorkManager sesudah update ditelan di sini.
+        runCatching {
+            if (isPaused(context)) return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastThrottledEnqueueMs < 15 * 60_000) return
+            lastThrottledEnqueueMs = now
+            enqueue(context)
+            schedulePeriodic(context)
+        }
     }
 
     /** A screen-specific request is explicit; passive refreshes obey preferences. */
     fun enqueue(context: Context, only: AutoScanPhase? = null) {
-        if (isPaused(context)) return
-        // Opening a review must not cancel an existing pending/backoff work request.
-        enqueueInternal(context, only, 0, explicit = only != null)
+        runCatching {
+            if (isPaused(context)) return
+            // Opening a review must not cancel an existing pending/backoff work request.
+            enqueueInternal(context, only, 0, explicit = only != null)
+        }
     }
 
     private fun enqueueInternal(context: Context, only: AutoScanPhase?,
@@ -338,6 +346,10 @@ internal object AutoCollections {
     }
 
     fun cancel(context: Context) {
+        runCatching { cancelInternal(context) }
+    }
+
+    private fun cancelInternal(context: Context) {
         val manager = WorkManager.getInstance(context.applicationContext)
         manager.cancelUniqueWork(UNIQUE_WORK)
         manager.cancelUniqueWork(PERIODIC_WORK)
@@ -353,6 +365,10 @@ internal object AutoCollections {
      * saat aplikasi/tab dibuka tetap jalan tanpa syarat baterai.
      */
     fun schedulePeriodic(context: Context) {
+        runCatching { schedulePeriodicInternal(context) }
+    }
+
+    private fun schedulePeriodicInternal(context: Context) {
         if (isPaused(context)) return
         val request = PeriodicWorkRequestBuilder<AutoCollectionsWorker>(12, TimeUnit.HOURS)
             .setConstraints(

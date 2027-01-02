@@ -22,9 +22,31 @@ import com.caverock.androidsvg.SVG
 internal class SvgDecoder(private val source: ImageSource, private val options: Options) :
     Decoder {
     override suspend fun decode(): DecodeResult {
-        val width = (options.size.width as? Dimension.Pixels)?.px?.coerceIn(16, 4096) ?: 1024
-        val height = (options.size.height as? Dimension.Pixels)?.px?.coerceIn(16, 4096) ?: width
-        val svg = source.source().inputStream().use { SVG.getFromInputStream(it) }
+        var width = (options.size.width as? Dimension.Pixels)?.px?.coerceIn(16, 4096) ?: 1024
+        var height = (options.size.height as? Dimension.Pixels)?.px?.coerceIn(16, 4096) ?: width
+        // Cap total piksel, bukan per sumbu: 4096x4096 = 64 MB bitmap.
+        val maxPixels = 4_194_304L
+        if (width.toLong() * height > maxPixels) {
+            val scale = kotlin.math.sqrt(maxPixels.toDouble() / (width.toLong() * height))
+            width = (width * scale).toInt().coerceAtLeast(16)
+            height = (height * scale).toInt().coerceAtLeast(16)
+        }
+        // Cap byte sebelum parse: SVG raksasa tidak boleh OOM parser
+        // hanya karena ter-scroll melewatinya.
+        val bytes = source.source().inputStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > 4 * 1024 * 1024) throw IllegalArgumentException("SVG too large")
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
+        val svg = SVG.getFromInputStream(java.io.ByteArrayInputStream(bytes))
             ?: throw IllegalArgumentException("Invalid SVG")
         svg.setDocumentWidth(width.toFloat())
         svg.setDocumentHeight(height.toFloat())
@@ -46,8 +68,15 @@ internal class SvgDecoder(private val source: ImageSource, private val options: 
         ): Decoder? {
             val mime = result.mimeType?.lowercase()
             if (mime != null && mime != "image/svg+xml") return null
-            val peek = result.source.source().peek()
-            val head = peek.readByteArray(512).decodeToString().lowercase()
+            // File <512 byte: readByteArray(512) melempar EOF dan
+            // menggagalkan request; turunkan ukuran peek sampai dapat.
+            val head = listOf(512L, 256L, 128L, 64L, 32L, 16L, 8L, 4L, 2L, 1L)
+                .firstNotNullOfOrNull { size ->
+                    runCatching {
+                        result.source.source().peek().readByteArray(size)
+                            .decodeToString().lowercase()
+                    }.getOrNull()
+                } ?: return null
             return if ("<svg" in head) SvgDecoder(result.source, options) else null
         }
     }

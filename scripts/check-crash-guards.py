@@ -2,8 +2,10 @@
 """Anti-kambuh kelas crash audit 25 Des 2026 (tanpa log perangkat).
 
 Menjaga perbaikan yang tidak terlihat lint:
-- DataStore utama/organize wajib .catch IOException (file korup
-  tidak boleh jadi crash loop startup).
+- DataStore utama/organize wajib .catch sesudah map yang menangkap
+  semua kecuali CancellationException (file korup / tipe kunci
+  berubah sesudah update tidak boleh jadi crash loop startup;
+  .catch di depan map tidak menangkap error dari dalam map).
 - Handle crop tidak boleh coerceIn rentang yang bisa kosong pada
   crop lebih tipis dari ukuran minimum.
 - configChanges tidak boleh menelan locale (bahasa per-aplikasi
@@ -24,12 +26,14 @@ def read(rel):
 
 
 prefs = read("app/src/main/java/com/limaraya/raya/data/Prefs.kt")
-if ".catch" not in prefs or "IOException" not in prefs:
-    failed.append("Prefs.kt: flow DataStore tanpa .catch IOException")
+if "CancellationException) throw error" not in prefs or "emit(RayaPrefs())" not in prefs:
+    failed.append("Prefs.kt: flow DataStore tanpa catch-all sesudah map")
+if prefs.find("val prefs: Flow<RayaPrefs>") > prefs.find("}.catch { error ->"):
+    failed.append("Prefs.kt: .catch harus sesudah .map")
 
 organize = read("app/src/main/java/com/limaraya/raya/data/Organize.kt")
-if organize.count(".catch") < 2:
-    failed.append("Organize.kt: meta/smartAlbums tanpa .catch IOException")
+if organize.count("CancellationException) throw error") < 2:
+    failed.append("Organize.kt: meta/smartAlbums tanpa catch-all sesudah map")
 
 crop = read("app/src/main/java/com/limaraya/raya/feature/editor/EditorCropFrame.kt")
 for bad in ("coerceIn(0f, right - min)", "coerceIn(left + min, 1f)",

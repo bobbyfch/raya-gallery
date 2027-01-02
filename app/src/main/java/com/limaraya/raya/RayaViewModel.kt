@@ -543,10 +543,13 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         if (item.id < 0) previousLibrary = null
-        viewerItems = list
-        viewerFromTrash = list.isNotEmpty() && list.all { it.trashed }
-        viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
-        viewerCurrentIndex = viewerStartIndex.takeIf { list.getOrNull(it)?.key == item.key } ?: -1
+        // Key pager/filmstrip = URI; daftar gabungan yang memuat URI
+        // sama dua kali crash duplicate-key saat komposisi.
+        val unique = list.distinctBy { it.key }
+        viewerItems = unique
+        viewerFromTrash = unique.isNotEmpty() && unique.all { it.trashed }
+        viewerStartIndex = unique.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
+        viewerCurrentIndex = viewerStartIndex.takeIf { unique.getOrNull(it)?.key == item.key } ?: -1
         viewerCurrentKey = item.key
         pendingReturnKey = null
     }

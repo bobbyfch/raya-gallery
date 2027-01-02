@@ -175,7 +175,10 @@ internal object RayaNotifications {
      * Kabar pembaruan tersedia, sekali per versi (dedupe persisten).
      * Mengembalikan true bila notifikasi benar-benar dikirim.
      */
-    fun notifyUpdateAvailable(context: Context, release: ReleaseInfo): Boolean {
+    fun notifyUpdateAvailable(context: Context, release: ReleaseInfo): Boolean =
+        runCatching { notifyUpdateAvailableInternal(context, release) }.getOrDefault(false)
+
+    private fun notifyUpdateAvailableInternal(context: Context, release: ReleaseInfo): Boolean {
         if (!granted(context)) return false
         val prefs = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)

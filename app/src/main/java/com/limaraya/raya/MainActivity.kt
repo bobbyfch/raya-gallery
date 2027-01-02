@@ -586,12 +586,32 @@ private fun RayaApp(
             val collageSnapshot = vm.collageItems
             val editorSnapshot = vm.editorItem
             val vaultAlbumSnapshot = pendingVaultAlbum
-            val library = try {
+            var library = try {
                 MediaRepository.loadLibrary(context)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                MediaRepository.Library(emptyList(), emptyList())
+                MediaRepository.Library(emptyList(), emptyList()).apply { loadFailed = true }
+            }
+            // Query gagal bukan library kosong yang otoritatif:
+            // menerima itu mencabut sesi viewer/editor dan membatalkan
+            // job padahal akses tidak berubah. Coba lagi, lalu
+            // pertahankan keadaan lama apa adanya.
+            var attempt = 0
+            while (library.loadFailed && attempt < 2) {
+                attempt++
+                delay(500)
+                library = try {
+                    MediaRepository.loadLibrary(context)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    MediaRepository.Library(emptyList(), emptyList()).apply { loadFailed = true }
+                }
+            }
+            if (library.loadFailed) {
+                reviewingMediaScope = false
+                return@LaunchedEffect
             }
             val allowedKeys = withContext(Dispatchers.Default) {
                 val keys = library.items.mapTo(HashSet()) { it.key }
@@ -671,11 +691,14 @@ private fun RayaApp(
         val settings = lockSettings ?: return@LaunchedEffect
         if (!settings.updateAutoCheck) return@LaunchedEffect
         delay(600)
-        if (!shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())) return@LaunchedEffect
-        val result = Updater.checkStatus(context)
-        if (result is com.limaraya.raya.data.UpdateCheck.Available) {
-            if (settings.notifyUpdates) RayaNotifications.notifyUpdateAvailable(context, result.release)
-            updateInfo = result.release
+        // Cek update tiap cold start tidak boleh menjatuhkan aplikasi.
+        runCatching {
+            if (!shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())) return@LaunchedEffect
+            val result = Updater.checkStatus(context)
+            if (result is com.limaraya.raya.data.UpdateCheck.Available) {
+                if (settings.notifyUpdates) RayaNotifications.notifyUpdateAvailable(context, result.release)
+                updateInfo = result.release
+            }
         }
     }
     var unlocked by remember { mutableStateOf(false) }
@@ -803,7 +826,7 @@ private fun RayaApp(
     LaunchedEffect(access) {
         if (access != MediaAccess.None) {
             delay(20_000)
-            AutoCollections.enqueueThrottled(context.applicationContext)
+            runCatching { AutoCollections.enqueueThrottled(context.applicationContext) }
         }
     }
 

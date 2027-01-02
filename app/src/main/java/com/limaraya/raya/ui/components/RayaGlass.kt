@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,6 +30,12 @@ internal fun Modifier.rayaGlass(
     interactive: Boolean = false,
 ): Modifier {
     val surface = MaterialTheme.colorScheme.surface
+    // Di bawah Android 13 shader refraksi tidak tersedia; jangan
+    // bergantung pada fallback library, gambar permukaan polos
+    // geometri sama dari sisi aplikasi.
+    if (Build.VERSION.SDK_INT < 33) {
+        return this.background(surface.copy(alpha = 0.92f), shape)
+    }
     // Di dark mode refraksi mencerahkan latar sampai bar terlihat
     // seperti pita terang asing; tint lebih pekat + clarity turun
     // menjaga glass tetap sekeluarga permukaan gelapnya.

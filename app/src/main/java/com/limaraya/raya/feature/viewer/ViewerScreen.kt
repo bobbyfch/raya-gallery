@@ -655,7 +655,7 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = routeActive && !pictureInPicture && !overlayOpen && !zoomed &&
                     !photoGestureLocked && !videoCinema && !playMotion,
-                key = { items[it].key },
+                key = { items.getOrNull(it)?.key ?: "page-$it" },
                 beyondViewportPageCount = 1,
             ) { page ->
                 val isCurrent = page == pagerState.currentPage
@@ -1375,8 +1375,8 @@ private fun Filmstrip(
     LaunchedEffect(currentPage, animate, vertical) {
         val visible = listState.layoutInfo.visibleItemsInfo
             .any { it.index == currentPage }
-        if (!visible) {
-            val firstIndex = (currentPage - 3).coerceAtLeast(0)
+        if (!visible && items.isNotEmpty()) {
+            val firstIndex = (currentPage.coerceIn(0, items.lastIndex) - 3).coerceAtLeast(0)
             if (animate && abs(listState.firstVisibleItemIndex - firstIndex) <= 12)
                 listState.animateScrollToItem(firstIndex)
             else listState.scrollToItem(firstIndex)

@@ -389,7 +389,7 @@ fun SlideshowScreen(
                         }
                     }
                 },
-            key = { index -> "${index}:${items[index].key}" },
+            key = { index -> "${index}:${items.getOrNull(index)?.key}" },
         ) { page ->
             val item = items.getOrNull(page) ?: return@HorizontalPager
             val isSettled = page == settledIndex
@@ -623,6 +623,7 @@ private fun SlideshowPage(
         ImageRequest.Builder(context)
             .data(item.galleryImageModel(1600))
             .size(1600, 1600)
+            .scale(coil3.size.Scale.FIT)
             .crossfade(crossfadeMs)
             .build()
     }

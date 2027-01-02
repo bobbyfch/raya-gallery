@@ -3,6 +3,8 @@ package com.limaraya.raya.data
 import android.content.Context
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import java.util.UUID
@@ -17,7 +19,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-private val Context.collectionDataStore by preferencesDataStore(name = "raya_collections")
+private val Context.collectionDataStore by preferencesDataStore(name = "raya_collections", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 
 internal class RayaCollectionsStore(context: Context) {
     private val store = context.applicationContext.collectionDataStore
@@ -25,7 +27,7 @@ internal class RayaCollectionsStore(context: Context) {
     val collections: Flow<List<RayaCollection>> = store.data
         .map { saved -> decodeCollections(saved[key]) ?: emptyList() }
         .distinctUntilChanged()
-        .catch { error -> if (error is IOException) emit(emptyList()) else throw error }
+        .catch { error -> if (error is kotlinx.coroutines.CancellationException) throw error else emit(emptyList()) }
         .flowOn(Dispatchers.Default)
 
     suspend fun create(

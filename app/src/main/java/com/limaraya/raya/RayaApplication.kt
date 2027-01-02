@@ -44,6 +44,7 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
         // pengguna dari Pengaturan, tanpa pengiriman jaringan.
         com.limaraya.raya.data.CrashRecorder.install(this)
         runCatching {
+            com.limaraya.raya.ui.components.RayaLauncherIcon.ensureLauncherEntry(this)
             com.limaraya.raya.ui.components.RayaLauncherIcon.migrateRetiredWhiteIcon(this)
         }
         // Remove abandoned plaintext from a prior process before any new

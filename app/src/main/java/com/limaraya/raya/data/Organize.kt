@@ -3,8 +3,9 @@ package com.limaraya.raya.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
@@ -151,7 +152,7 @@ data class SmartAlbum(
     val pinned: Boolean = false,
 )
 
-private val Context.orgDataStore by preferencesDataStore(name = "raya_org")
+private val Context.orgDataStore by preferencesDataStore(name = "raya_org", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 
 class OrganizeStore(private val context: Context) {
 
@@ -164,24 +165,24 @@ class OrganizeStore(private val context: Context) {
     // bila string mentahnya benar-benar berubah.
     val meta: Flow<Map<String, ItemMeta>> =
         context.orgDataStore.data
-            .catch { error ->
-                if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
-                else throw error
-            }
             .map { prefs -> prefs[Keys.meta] }
             .distinctUntilChanged()
             .map { raw -> decodeItemMeta(raw) }
+            .catch { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                emit(emptyMap())
+            }
             .flowOn(Dispatchers.Default)
 
     val smartAlbums: Flow<List<SmartAlbum>> =
         context.orgDataStore.data
-            .catch { error ->
-                if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
-                else throw error
-            }
             .map { prefs -> prefs[Keys.smartAlbums] }
             .distinctUntilChanged()
             .map { raw -> decodeSmartAlbums(raw) }
+            .catch { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                emit(emptyList())
+            }
             .flowOn(Dispatchers.Default)
 
     /**

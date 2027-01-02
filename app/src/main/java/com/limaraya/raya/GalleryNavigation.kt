@@ -199,7 +199,14 @@ internal fun decodeRoute(value: String): Route? = when {
 /** Ketuk ganda cepat tidak boleh menumpuk key route yang sama
  *  (risiko crash duplicate-key Navigation3). */
 internal fun MutableList<Route>.pushRoute(route: Route) {
-    if (lastOrNull() != route) add(route)
+    // Bukan cuma duplikat bersebelahan: Navigation3 menolak key yang
+    // sama di mana pun di stack. Route yang sudah ada di bawah
+    // di-pop-to, bukan ditumpuk lagi.
+    if (route in this) {
+        while (lastOrNull() != route) removeAt(lastIndex)
+    } else {
+        add(route)
+    }
 }
 
 internal fun restorableBackStack(saved: List<String>): List<Route> {
@@ -207,7 +214,7 @@ internal fun restorableBackStack(saved: List<String>): List<Route> {
         it != Route.Editor && it != Route.Slideshow &&
             it != Route.Collage && it != Route.Vault
     }
-    val deduped = routes.filterIndexed { i, r -> i == 0 || routes[i - 1] != r }
+    val deduped = routes.distinct()
     val withHome = if (deduped.firstOrNull() == Route.Home) deduped else listOf(Route.Home) + deduped
     // Viewer only makes sense on top; anything above it was transient.
     val viewerIndex = withHome.indexOfLast { it == Route.Viewer }

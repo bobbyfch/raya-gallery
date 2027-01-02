@@ -98,9 +98,14 @@ object MediaOps {
                             val read = input.read(buffer)
                             if (read < 0) break
                             if (read == 0) continue
+                            count += read
+                            // Abort di tengah loop: sumber yang tumbuh
+                            // tidak boleh mengisi storage dulu baru gagal.
+                            if (item.sizeBytes > 0L && count > item.sizeBytes) {
+                                throw IllegalStateException(t("Source size changed or was incomplete", "Ukuran file asal berubah atau tidak lengkap"))
+                            }
                             output.write(buffer, 0, read)
                             expected.update(buffer, 0, read)
-                            count += read
                         }
                         count
                     } ?: throw IllegalStateException(t("Cannot write the destination file", "Tidak bisa menulis file tujuan"))

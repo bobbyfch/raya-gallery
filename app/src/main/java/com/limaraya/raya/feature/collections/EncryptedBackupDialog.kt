@@ -120,8 +120,20 @@ internal fun EncryptedBackupDialog(
                     try {
                         val bytes = withContext(Dispatchers.IO) {
                             context.contentResolver.openInputStream(uri)?.use { input ->
-                                val data = input.readBytes()
-                                data.takeIf { it.size <= MAX_ENCRYPTED_BACKUP_BYTES }
+                                // Baca terbatas: cap harus melindungi
+                                // memori sebelum file raksasa termuat.
+                                val out = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0
+                                var tooLarge = false
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    total += read
+                                    if (total > MAX_ENCRYPTED_BACKUP_BYTES) { tooLarge = true; break }
+                                    out.write(buffer, 0, read)
+                                }
+                                if (tooLarge) null else out.toByteArray()
                             }
                         }
                         if (bytes == null) {

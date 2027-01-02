@@ -7,6 +7,7 @@ launcher asli dan memeriksa hal yang mata lihat: bunga mengisi
 zona aman, kontras bunga lawan bidang cukup, dan tidak ada panel
 yang nyaris satu warna (flat/slop).
 """
+import re
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -29,6 +30,59 @@ def luminance(rgb):
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     r, g, b = rgb
     return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def check_all_foregrounds(failures):
+    """Semua foreground launcher, bukan cuma enam terpilih.
+
+    Bug 2 Jan 2027: raster drawable-night tidak ikut dikecilkan, jadi
+    bunga 77,5dp di kanvas 108dp ke-crop viewport 72dp di mode malam
+    padahal gerbang enam ikon siang hijau. Setiap varian (siang,
+    malam, fixed, legacy vektor) wajib bunga utuh di dalam viewport
+    tengah 72dp dengan margin.
+    """
+    res = ROOT / "app/src/main/res"
+    checked = 0
+    for folder in ("drawable-nodpi", "drawable-night"):
+        for path in sorted((res / folder).glob("ic_launcher*_foreground.webp")):
+            icon = Image.open(path).convert("RGB")
+            w, h = icon.size
+            field = icon.getpixel((4, 4))
+            pts = [(x, y) for y in range(h) for x in range(w)
+                   if sum(abs(a - b) for a, b in zip(icon.getpixel((x, y)), field)) > 90]
+            checked += 1
+            if not pts:
+                failures.append(f"{folder}/{path.name}: bunga tidak terdeteksi")
+                continue
+            xs = [x for x, _ in pts]
+            ys = [y for _, y in pts]
+            # Viewport launcher = tengah 72/108 kanvas; margin 4dp.
+            lo_x, hi_x = w * 22 / 108, w * 86 / 108
+            lo_y, hi_y = h * 22 / 108, h * 86 / 108
+            if min(xs) < lo_x or max(xs) > hi_x or min(ys) < lo_y or max(ys) > hi_y:
+                failures.append(
+                    f"{folder}/{path.name}: bbox bunga "
+                    f"{min(xs)},{min(ys)}-{max(xs)},{max(ys)} keluar zona aman "
+                    f"{lo_x:.0f},{lo_y:.0f}-{hi_x:.0f},{hi_y:.0f}, ke-crop launcher")
+    for folder in ("drawable", "drawable-night"):
+        for path in sorted((res / folder).glob("ic_launcher*_foreground.xml")):
+            text = path.read_text()
+            checked += 1
+            for data in re.findall(r'android:pathData="([^"]+)"', text):
+                if data.startswith("M0,0"):
+                    continue
+                endpoints = [(float(x), float(y)) for x, y in
+                             re.findall(r'[ML]\s*(-?[\d.]+)[ ,](-?[\d.]+)', data)]
+                endpoints += [(float(x), float(y)) for x, y in
+                              re.findall(r'A[\d.]+,[\d.]+ \d+ \d+ \d+ (-?[\d.]+),(-?[\d.]+)', data)]
+                radii = [float(r) for r in re.findall(r'A([\d.]+),', data)]
+                if endpoints and (min(x for x, _ in endpoints) < 24 or
+                                  max(x for x, _ in endpoints) > 84 or
+                                  min(y for _, y in endpoints) < 24 or
+                                  max(y for _, y in endpoints) > 84 or
+                                  (radii and max(radii) > 15)):
+                    failures.append(f"{folder}/{path.name}: path bunga keluar zona aman viewport")
+    return checked
 
 
 def main():
@@ -82,6 +136,7 @@ def main():
                 [0, 0, size - 1, size - 1], radius=size * 0.28, fill=255)
             sheet.paste(thumb, (x, row * 154 + 5), mask)
             x += size + 10
+    total = check_all_foregrounds(failures)
     out = ROOT / "build/icon-visual-sheet.png"
     out.parent.mkdir(exist_ok=True)
     sheet.save(out)
@@ -90,7 +145,7 @@ def main():
         for failure in failures:
             print("-", failure)
         raise SystemExit(1)
-    print(f"PASS: 6 ikon lolos gerbang visual; sheet {out}")
+    print(f"PASS: 6 ikon terpilih + {total} foreground launcher lolos gerbang visual; sheet {out}")
 
 
 if __name__ == "__main__":

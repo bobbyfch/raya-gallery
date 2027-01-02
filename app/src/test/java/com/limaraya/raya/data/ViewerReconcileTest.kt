@@ -75,6 +75,9 @@ class ViewerReconcileTest {
         assertEquals(501, window.size)
         assertTrue("k500" in window)
         assertEquals(listOf("k0", "k1"), viewerRestoreWindow(listOf("k0", "k1"), null))
+        // Wajib Serializable: disimpan rememberSaveable, subList crash
+        // saat onSaveInstanceState.
+        assertTrue(window is java.io.Serializable)
     }
 
     @Test

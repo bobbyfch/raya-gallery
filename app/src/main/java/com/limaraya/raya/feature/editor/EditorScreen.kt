@@ -2834,7 +2834,7 @@ private fun PresetFamilySheet(
     val matchedBrand = presetBrowseFamilies.firstOrNull {
         it.equals(needle, ignoreCase = true) || (it == "Fujifilm" && needle.equals("Fuji", ignoreCase = true))
     }
-    val groups = presetBrowserGroups + pins.filterNot { it == "Studio" }.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+    val groups = (presetBrowserGroups + pins.filterNot { it == "Studio" }.sortedBy { it.lowercase(java.util.Locale.ROOT) }).distinct()
     LaunchedEffect(browsing, groups, needle.isEmpty()) {
         if (needle.isEmpty()) {
             val index = groups.indexOf(browsing)

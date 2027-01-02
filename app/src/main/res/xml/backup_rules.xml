@@ -12,4 +12,12 @@
     <exclude domain="sharedpref" path="raya_stack_covers.xml" />
     <exclude domain="sharedpref" path="raya_manual_photo_stacks.xml" />
     <exclude domain="sharedpref" path="raya_memories.xml" />
+    <!-- State perangkat ini saja: antrean ikon launcher, cek update,
+         dan database WorkManager tidak portabel antar versi/perangkat;
+         restore-nya bisa crash init sesudah update. -->
+    <exclude domain="sharedpref" path="raya_launcher_icon.xml" />
+    <exclude domain="sharedpref" path="raya_updater.xml" />
+    <exclude domain="database" path="androidx.work.workdb" />
+    <exclude domain="database" path="androidx.work.workdb-wal" />
+    <exclude domain="database" path="androidx.work.workdb-shm" />
 </full-backup-content>

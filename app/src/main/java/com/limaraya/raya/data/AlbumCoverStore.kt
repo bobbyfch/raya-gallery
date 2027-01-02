@@ -3,6 +3,8 @@ package com.limaraya.raya.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +15,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-private val Context.albumCoverDataStore by preferencesDataStore(name = "raya_album_covers")
+private val Context.albumCoverDataStore by preferencesDataStore(name = "raya_album_covers", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 
 /**
  * Sampul pilihan album folder (termasuk album tertaut, kunci yang sama).
@@ -27,7 +29,7 @@ internal class AlbumCoverStore(context: Context) {
     val covers: Flow<Map<String, CoverChoice>> = store.data
         .map { saved -> decodeAlbumCovers(saved[key]) ?: emptyMap() }
         .distinctUntilChanged()
-        .catch { error -> if (error is IOException) emit(emptyMap()) else throw error }
+        .catch { error -> if (error is kotlinx.coroutines.CancellationException) throw error else emit(emptyMap()) }
         .flowOn(Dispatchers.Default)
 
     /** Pasang sampul; ditolak bila foto bukan anggota folder saat ini. */

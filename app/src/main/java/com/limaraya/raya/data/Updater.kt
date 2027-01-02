@@ -97,11 +97,13 @@ object Updater {
         context.getSharedPreferences("raya_updater", Context.MODE_PRIVATE)
 
     fun lastCheckMs(context: Context): Long =
-        prefs(context).getLong("last_check", 0L)
+        runCatching { prefs(context).getLong("last_check", 0L) }.getOrDefault(0L)
 
     fun markChecked(context: Context) {
-        prefs(context).edit()
-            .putLong("last_check", System.currentTimeMillis()).apply()
+        runCatching {
+            prefs(context).edit()
+                .putLong("last_check", System.currentTimeMillis()).apply()
+        }
     }
 
     fun installedVersionName(context: Context): String = runCatching {
@@ -142,11 +144,11 @@ object Updater {
                 } finally {
                     conn.disconnect()
                 }
-            } catch (_: PackageManager.NameNotFoundException) {
-                UpdateCheck.Unreachable
-            } catch (_: SecurityException) {
-                UpdateCheck.Unreachable
-            } catch (_: IOException) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Cek update jalan tiap cold start; kegagalan apa pun
+                // di sini tidak boleh jadi crash sesudah buka aplikasi.
                 UpdateCheck.Unreachable
             }
         }
