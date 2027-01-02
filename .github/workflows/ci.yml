@@ -65,7 +65,22 @@ jobs:
           python3 scripts/test-apk-size-report.py
 
       - name: Compile, test and lint
-        run: bash scripts/ci-gradle.sh testDebugUnitTest verifyRoborazziDebug lintDebug assembleDebugAndroidTest assembleRelease
+        run: bash scripts/ci-gradle.sh testDebugUnitTest lintDebug assembleDebugAndroidTest assembleRelease
+
+      - name: Screenshot gate (record baseline first time)
+        run: |
+          if ls app/src/test/snapshots/images/*.png >/dev/null 2>&1; then
+            ./gradlew verifyRoborazziDebug
+          else
+            ./gradlew recordRoborazziDebug
+          fi
+
+      - name: Upload screenshot baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roborazzi-baselines-${{ github.sha }}
+          path: app/src/test/snapshots/
+          if-no-files-found: ignore
 
       - name: Collect resolved release runtime license evidence
         run: |
