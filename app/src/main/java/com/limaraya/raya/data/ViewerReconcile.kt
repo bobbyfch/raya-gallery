@@ -68,6 +68,18 @@ internal fun viewerRestoreWindow(
     return ArrayList(keys.subList(from, to))
 }
 
+/** Save only the local window, not a temporary list of every library key. */
+internal fun <T> localViewerRestoreWindow(
+    items: List<T>, currentKey: String?, keyOf: (T) -> String, idOf: (T) -> Long,
+): List<String> {
+    if (currentKey == null || items.any { idOf(it) < 0L }) return emptyList()
+    val center = items.indexOfFirst { keyOf(it) == currentKey }
+    if (center < 0) return emptyList()
+    val from = (center - 250).coerceAtLeast(0)
+    val end = (center.toLong() + 251).coerceAtMost(items.size.toLong()).toInt()
+    return ArrayList(items.subList(from, end).map(keyOf))
+}
+
 /** Bangun ulang daftar viewer dari kunci tersimpan sesudah process death. */
 internal fun <T> restoreViewerItems(
     keys: List<String>,

@@ -1,10 +1,19 @@
 package com.limaraya.raya.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IncomingMediaPolicyTest {
+    @Test fun knownSizeCopyRejectsExcessBeforeWriting() {
+        assertFalse(incomingCopyFits(10L, 9L, 2))
+        assertTrue(incomingCopyFits(10L, 8L, 2))
+        assertTrue(incomingCopyFits(0L, 200L, 64))
+        assertFalse(incomingCopyFits(Long.MAX_VALUE, Long.MAX_VALUE, 1))
+    }
+
     private val local: (String) -> Boolean = { it.startsWith("content://") }
 
     @Test fun viewIsSinglePrimaryAndDoesNotTraverseClipData() {

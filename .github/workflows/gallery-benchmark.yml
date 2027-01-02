@@ -176,11 +176,13 @@ jobs:
           if [[ -f "$RUNNER_TEMP/qa-results/emulator.log" ]]; then tail -100 "$RUNNER_TEMP/qa-results/emulator.log"; fi
           # Capture crashes separately; repetitive UIAutomator logs can evict
           # the root exception from the last 2,000 main-buffer lines.
-          timeout 30 adb logcat -b crash -d > "$RUNNER_TEMP/qa-results/crash.txt" || true
+          diagnostics_ok=1
+          timeout 30 adb logcat -b crash -d > "$RUNNER_TEMP/qa-results/crash.txt" || diagnostics_ok=0
           timeout 30 adb logcat -d -t 2000 > "$RUNNER_TEMP/qa-results/logcat.txt" || true
-          timeout 30 adb logcat -b events -d > "$RUNNER_TEMP/qa-results/events.txt" || true
+          timeout 30 adb logcat -b events -d > "$RUNNER_TEMP/qa-results/events.txt" || diagnostics_ok=0
           timeout 45 adb shell dumpsys dropbox --print data_app_anr > "$RUNNER_TEMP/qa-results/anr.txt" || true
           adb emu kill || true
+          [[ "$diagnostics_ok" == 1 ]] || { echo "::error::Crash/events diagnostic unavailable; runtime verification incomplete"; exit 1; }
           # A detected app ANR or crash is material even when a UI test recovers.
           if grep -Eq 'am_anr.*com\.limaraya\.raya|am_crash.*com\.limaraya\.raya' "$RUNNER_TEMP/qa-results/events.txt" ||
              grep -Fq 'Process: com.limaraya.raya' "$RUNNER_TEMP/qa-results/crash.txt"; then

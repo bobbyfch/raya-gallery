@@ -44,3 +44,23 @@ Kolom status:
 2. Status hanya naik bila test benar-benar dijalankan; build hijau bukan bukti interaksi.
 3. Crash yang pernah terjadi tetap punya regression test dan disebut di baris areanya.
 4. Baris Not Tested tidak boleh dihapus untuk terlihat hijau; ia turun hanya oleh bukti.
+
+
+## Stability candidate — 3 Jan 2027 (baseline 4e99e6e)
+
+| Boundary | New regression checks | Evidence |
+|---|---|---|
+| Album cover | Int.MAX_VALUE length prefix in legacy key and folder owner | JVM isolated production method: baseline throws, candidate passes; Android/JUnit pending |
+| Viewer restoration | empty window, external grant, missing key, 501-item window | Isolated Kotlin boundary assertions pass; process-death device journey Not Tested |
+| Info / AI | failed parse distinct from negative; positive evidence retained on same revision | Isolated merge assertions pass; parser regression JUnit pending |
+| Incoming copy | refuse oversized chunk before writing; cancellation before publishing | Isolated Kotlin arithmetic assertions pass; MediaStore device Not Tested |
+| Consent journal | invalid counts rejected; bound write to reader cap | Unit regression added; Not Tested |
+| Scrub preview | reject oversized/unknown coded dimensions; clamp timestamp | Isolated Kotlin helper assertions pass; player device Not Tested |
+| AI / cleanup | move cache snapshots off UI thread; explicit retry failures | Unit regression added; WorkManager runtime and performance Not Tested |
+| ADB visual/editor harness | main PID continuity; repeated Info; fail on absent crash/event logs | Host self-tests pass; actual screen/device Not Tested |
+
+Do not treat a successful host test or compile as production validation. Run the
+manual release-equivalent benchmark/visual workflow on the exact candidate,
+then capture actual device evidence for POCO/HyperOS, permission and process
+death, high-resolution media, power and thermal behavior. Stable publish stays
+separate from CI. No new feature or UI redesign is introduced by this candidate.

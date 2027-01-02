@@ -53,7 +53,7 @@ internal data class CoverChoice(
         val separator = refKey.indexOf(':')
         val volumeLength = refKey.substring(0, separator.coerceAtLeast(0)).toIntOrNull()
         if (separator < 0 || volumeLength == null || volumeLength < 0 ||
-            separator + 1 + volumeLength > refKey.length) ""
+            volumeLength > refKey.length - separator - 1) ""
         else refKey.substring(separator + 1 + volumeLength).takeIf {
             it.startsWith("content://")
         }.orEmpty()
@@ -246,7 +246,7 @@ private fun validCoverOwner(owner: String): Boolean {
     val separator = rest.indexOf(':')
     val volumeLength = rest.substring(0, separator.coerceAtLeast(0)).toIntOrNull() ?: return false
     if (separator < 0 || volumeLength <= 0 ||
-        separator + 1 + volumeLength > rest.length) return false
+        volumeLength > rest.length - separator - 1) return false
     val volume = rest.substring(separator + 1, separator + 1 + volumeLength)
     val path = rest.substring(separator + 1 + volumeLength)
     return collectionFolderKey(volume, path) != null

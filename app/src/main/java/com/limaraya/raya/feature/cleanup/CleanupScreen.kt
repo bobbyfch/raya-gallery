@@ -76,6 +76,7 @@ import com.limaraya.raya.data.reclaimableBytes
 import com.limaraya.raya.feature.collections.AutoCollections
 import com.limaraya.raya.feature.collections.AutoScanBudget
 import com.limaraya.raya.feature.collections.AutoCollectionsState
+import com.limaraya.raya.feature.collections.resetScanCacheForRetry
 import com.limaraya.raya.feature.collections.AutoScanPhase
 import com.limaraya.raya.feature.collections.AutoScanStatus
 import com.limaraya.raya.ui.components.EmptyState
@@ -351,7 +352,7 @@ fun CleanupScreen(
                     R.drawable.ic_editor_retry, t("Index again", "Indeks ulang"),
                     onClick = {
                         scope.launch {
-                            SmartInsightsCache.forgetUnreadable(context)
+                            if (!resetScanCacheForRetry(AutoScanPhase.Smart) { SmartInsightsCache.forgetUnreadable(context) }) return@launch
                             AutoCollectionsState.smartVersion.value++
                             AutoCollections.resume(context, AutoScanPhase.Smart)
                         }

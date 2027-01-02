@@ -4,6 +4,11 @@ import java.util.Locale
 
 internal const val MAX_INCOMING_MEDIA = 250
 
+/** Check the next chunk before writing; subtract rather than overflow a sum. */
+internal fun incomingCopyFits(expected: Long, written: Long, next: Int): Boolean =
+    written >= 0L && next >= 0 && (expected == 0L || (expected >= written && next.toLong() <= expected - written))
+
+
 /** A VIEW grant is for one item; never traverse unrelated ClipData entries. */
 internal fun <T> incomingTargets(
     directView: Boolean,

@@ -163,7 +163,28 @@ internal object AutoCollectionsState {
     val smartVersion = MutableStateFlow(0)
 }
 
+/** Retry must not start a worker if refreshing its cache failed. */
+internal suspend fun resetScanCacheForRetry(phase: AutoScanPhase, reset: suspend () -> Unit): Boolean = try {
+    reset()
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: java.io.IOException) {
+    AutoCollectionsState.statusFor(phase).value = AutoScanStatus.Failed
+    false
+} catch (_: SecurityException) {
+    AutoCollectionsState.statusFor(phase).value = AutoScanStatus.Failed
+    false
+}
+
 internal object AutoCollections {
+    private fun markEnqueueFailed(only: AutoScanPhase?) {
+        (only?.let(::listOf) ?: AutoScanPhase.entries).forEach { phase ->
+            val state = AutoCollectionsState.statusFor(phase)
+            if (state.value != AutoScanStatus.Running) state.value = AutoScanStatus.Failed
+        }
+    }
+
     private const val UNIQUE_WORK = "raya-auto-collections"
     private const val PERIODIC_WORK = "raya-auto-collections-periodic"
     internal const val KEY_ONLY = "only"
@@ -232,7 +253,7 @@ internal object AutoCollections {
             setPaused(context, false)
             dismissPausedNotification(context)
             enqueueInternal(context, only, initialDelaySeconds, explicit = true, restartQueued = true)
-        }
+        }.onFailure { markEnqueueFailed(only) }
         schedulePeriodic(context)
     }
 
@@ -324,7 +345,7 @@ internal object AutoCollections {
             if (isPaused(context)) return
             // Opening a review must not cancel an existing pending/backoff work request.
             enqueueInternal(context, only, 0, explicit = only != null)
-        }
+        }.onFailure { markEnqueueFailed(only) }
     }
 
     private fun enqueueInternal(context: Context, only: AutoScanPhase?,

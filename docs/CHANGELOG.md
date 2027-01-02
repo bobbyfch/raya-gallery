@@ -1,5 +1,14 @@
 # Raya Gallery
 
+## Unreleased — stability candidate
+
+- 🛡️ Safer recovery after opening shared media and malformed album-cover data.
+- 🔎 AI media labels keep valid evidence when another metadata read fails.
+- ⚡ Library indexing does less work on the UI thread; failed retries report failure.
+- 📼 Oversized video scrub previews use timestamps instead of risky decoding.
+- 🧪 Release-equivalent QA detects unexpected process restarts and missing diagnostics.
+
+
 ## v1.3.6 — Info tidak crash, audit stabilitas penuh
 
 - 🛡️ Opening Info can no longer crash on a damaged or crafted file: every metadata parse stage (AI source, privacy traces, provenance, software attribution) is isolated, so a bad header reads as "unknown source" instead of killing the sheet. One corrupt EXIF field no longer blanks the rest.

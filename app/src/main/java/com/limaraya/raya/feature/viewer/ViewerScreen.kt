@@ -2092,10 +2092,13 @@ private fun VideoPage(
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, item.uri)
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return@withContext
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return@withContext
+                if (com.limaraya.raya.data.videoFrameMaxEdge(width, height) == null) return@withContext
                 snapshotFlow { positionMs / 500L * 500L }.collectLatest { position ->
                     delay(120)
                     val frame = runCatching {
-                        retriever.getScaledFrameAtTime(position * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 108)
+                        retriever.getScaledFrameAtTime(com.limaraya.raya.data.videoFrameTimeUs(position, durationMs), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 108)
                     }.getOrNull()
                     withContext(Dispatchers.Main) { seekFrame = frame }
                 }

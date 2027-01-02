@@ -181,9 +181,9 @@ internal object SmartInsightsCache {
         }
 
     /** Snapshot untuk UI: hanya item yang diminta, kunci = MediaItem.key. */
-    suspend fun snapshot(context: Context, items: List<MediaItem>): Map<String, SmartInsight> {
+    suspend fun snapshot(context: Context, items: List<MediaItem>): Map<String, SmartInsight> = withContext(Dispatchers.Default) {
         val prepared = prepare(context, items)
-        return buildMap {
+        buildMap {
             prepared.sources.forEach { s -> prepared.cached[s.revision]?.let { put(s.item.key, it) } }
         }
     }

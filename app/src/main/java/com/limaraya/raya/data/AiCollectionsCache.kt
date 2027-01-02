@@ -216,12 +216,12 @@ internal object AiCollectionsCache {
      * sesudah kartu tampil tidak mengulang kerja apa pun. Bangun ulang
      * hanya sesudah label berubah, satu pass di Default, bukan main thread.
      */
-    suspend fun index(context: Context, items: List<MediaItem>): AiIndex<MediaItem> {
+    suspend fun index(context: Context, items: List<MediaItem>): AiIndex<MediaItem> = withContext(Dispatchers.IO) {
         val sources = withContext(Dispatchers.IO) { sourcesFor(context, items) }
         val snapshot = lock.withLock {
             val labels = loadLocked(context)
             indexEntry?.takeIf { it.first === sources && it.second == storedRevision }
-                ?.let { return it.third }
+                ?.let { return@withContext it.third }
             // Salin referensi label selaras sumber di bawah kunci, bangun
             // grup di luar kunci agar save worker tidak tertahan.
             storedRevision to Array(sources.size) { index ->
@@ -241,7 +241,7 @@ internal object AiCollectionsCache {
                 indexEntry = Triple(sources, snapshot.first, built)
             }
         }
-        return built
+        built
     }
 
     private suspend fun sourcesFor(context: Context, items: List<MediaItem>): List<AiScanSource> {

@@ -2,10 +2,17 @@ package com.limaraya.raya
 
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouteRestoreTest {
+    @Test fun restoreRequiresCurrentKeyInSavedWindow() {
+        assertFalse(canRestoreViewerSession(emptyList(), null))
+        assertFalse(canRestoreViewerSession(listOf("old"), "external"))
+        assertTrue(canRestoreViewerSession(listOf("a", "b"), "b"))
+    }
+
 
     @Test
     fun `routes round trip through saved state encoding`() {

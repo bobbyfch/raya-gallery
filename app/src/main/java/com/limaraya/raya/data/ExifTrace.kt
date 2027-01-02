@@ -60,6 +60,10 @@ internal inline fun <T> parseStage(block: () -> T): T? = try {
     null
 }
 
+/** Unknown/failed header analysis must not poison the revision cache. */
+internal fun infoBadgeObservation(parsedHeader: Result<AiDetection?>?, name: String): BadgeFlags? =
+    parsedHeader?.let { parseStage { BadgeFlags(ai = thumbnailAiDetection(it.getOrThrow(), name) != null) } }
+
 internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
     withContext(Dispatchers.IO) {
         val traces = LinkedHashMap<String, Trace>()
@@ -67,20 +71,23 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
 
         // Satu kali buka stream: header yang sama dipakai untuk
         // penanda metadata dan EXIF terstruktur.
-        val header = runCatching {
+        val header = parseStage {
             // URI original agar GPS EXIF tidak ter-redact scoped storage.
             context.contentResolver.openInputStream(originalMediaUri(context, item.uri))?.use { input ->
                 input.readNBytesCompat(512 * 1024)
             }
-        }.getOrNull()
+        }
         var aiDetection: AiDetection? = null
+        var badgeObservation: BadgeFlags? = null
         if (header != null) {
             // Header bytes are untrusted input. Each parse stage is
             // isolated so a pathological metadata block (regex blowup on
             // Android ICU, malformed container) degrades to "unknown
             // source" in the Info sheet instead of crashing it. This
             // tail previously ran unguarded in a LaunchedEffect.
-            val headerDetection = parseStage { detectAiSource(header) }
+            val parsedHeader = parseStage { Result.success(detectAiSource(header)) }
+            val headerDetection = parsedHeader?.getOrNull()
+            badgeObservation = infoBadgeObservation(parsedHeader, item.name)
             aiDetection = parseStage {
                 thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
             }
@@ -90,7 +97,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
 
         // 2) EXIF terstruktur (foto saja).
         if (!item.isVideo && header != null) {
-            runCatching {
+            parseStage {
                 run {
                     val exif = ExifInterface(java.io.ByteArrayInputStream(header))
                     val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.take(80)
@@ -135,7 +142,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
                             ?.trim()?.take(32)?.ifBlank { null },
                         software = software,
                         editAttribution = describeEditAttribution(
-                            software, runCatching { exif.getAttributeBytes(ExifInterface.TAG_XMP) }.getOrNull(),
+                            software, parseStage { exif.getAttributeBytes(ExifInterface.TAG_XMP) },
                         ),
                         location = location,
                     )
@@ -149,7 +156,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         }
         if (header != null && header.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            cacheBadgeObservation(item, BadgeFlags(ai = thumbnailAiDetection(aiDetection, item.name) != null))
+            badgeObservation?.let { cacheBadgeObservation(item, it) }
         }
         info.copy(
             aiName = aiDetection?.displayName,
@@ -175,15 +182,16 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
         catch (_: Exception) { null })
         ?.takeIf { it.isNotEmpty() } ?: return@runInterruptible null
         val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
-        val headerDetection = parseStage { detectAiSource(header) }
+        val parsedHeader = parseStage { Result.success(detectAiSource(header)) } ?: return@runInterruptible null
+        val headerDetection = parsedHeader.getOrNull()
         val legacy = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
-        val software = if (item.isVideo) null else runCatching {
+        val software = if (item.isVideo) null else parseStage {
             ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
-        }.getOrNull()
+        }
         if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
-        val group = parseStage {
-            describeAiProvenance(listOfNotNull(header, tail), legacy, software)
-        }?.let(::aiCollectionGroup)
+        val parsedProvenance = parseStage { Result.success(describeAiProvenance(listOfNotNull(header, tail), legacy, software)) }
+            ?: return@runInterruptible null
+        val group = parsedProvenance.getOrNull()?.let(::aiCollectionGroup)
         if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
         cacheBadgeObservation(item, BadgeFlags(ai = group != null ||
             thumbnailAiDetection(headerDetection, item.name) != null))
@@ -191,8 +199,8 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
     }
 
 /** Some MP4/MOV encoders append metadata after the video data. Details only. */
-private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = runCatching {
-    val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = parseStage {
+    val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@parseStage null
     android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
         val channel = input.channel
         val size = channel.size()
@@ -200,10 +208,14 @@ private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = runC
         channel.position(size - 256 * 1024)
         input.readNBytesCompat(256 * 1024)
     }
-}.getOrNull()
+}
 
 /** Neutral AI badge observation; GPS remains available in full metadata review. */
 data class BadgeFlags(val ai: Boolean = false)
+
+/** Different bounded readers may see different portions of the same revision. */
+internal fun mergeBadgeObservation(previous: BadgeFlags?, next: BadgeFlags): BadgeFlags =
+    BadgeFlags(ai = previous?.ai == true || next.ai)
 
 // Cache LRU hasil pindai badge: grid hanya memindai sel yang terlihat,
 // dan item yang sama tidak dibaca ulang saat scroll bolak-balik.
@@ -240,7 +252,9 @@ internal fun clearBadgeObservations() = synchronized(badgeCache) { badgeCache.cl
 internal fun cacheBadgeObservation(item: MediaItem, flags: BadgeFlags) {
     if (item.id < 0 || item.uri.authority != "media" || item.trashed) return
     val key = badgeRevisionKey(item)
-    synchronized(badgeCache) { badgeCache[key] = flags }
+    synchronized(badgeCache) {
+        badgeCache[key] = mergeBadgeObservation(badgeCache[key], flags)
+    }
 }
 
 /** Lightweight AI badge scan, separate from full GPS/metadata review. */
@@ -273,7 +287,7 @@ suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
     // Failed reads are never cached as negative findings.
     currentCoroutineContext().ensureActive()
     cacheBadgeObservation(item, flags)
-    return flags
+    return cachedBadgeFlags(key) ?: flags
 }
 
 /** Pindai ulang file hasil Share Aman: jejak yang masih tersisa. */

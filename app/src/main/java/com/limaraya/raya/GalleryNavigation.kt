@@ -31,6 +31,10 @@ import androidx.compose.ui.Modifier
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.components.GalleryMotion
 
+/** External grants are transient; a restored viewer needs its own current local key. */
+internal fun canRestoreViewerSession(savedKeys: List<String>, savedKey: String?): Boolean =
+    savedKey != null && savedKey in savedKeys
+
 internal sealed interface Route : NavKey {
     data object Home : Route
     data object Search : Route

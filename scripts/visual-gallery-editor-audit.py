@@ -204,6 +204,12 @@ def details(reporter):
     reporter.back()
     # Intentionally do not edit the original, enable Vault, or expose secure content.
     reporter.back()
+    # Repeat the historical crash path without recreating the process.
+    for _ in range(3):
+        tap(reporter, "Info", "Detail", "Informasi")
+        reporter.assert_label("File options", "Opsi file")
+        reporter.back()
+    reporter.assert_label("Edit", "Edit foto")
 
 def screenshot_browsing(reporter):
     smoke.start_moments(reporter)

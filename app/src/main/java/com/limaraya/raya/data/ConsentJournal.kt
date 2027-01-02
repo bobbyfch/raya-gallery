@@ -73,7 +73,7 @@ internal fun decodeConsentJournal(text: String): ConsentJournalEntry? = runCatch
     val total = json.getInt("total")
     require(total in 1..100_000 && doneBefore in 0..total)
     val array = json.getJSONArray("checks")
-    require(array.length() <= 2_000)
+    require(array.length() <= 2_000 && array.length() <= total - doneBefore)
     val checks = List(array.length()) { index ->
         val item = array.getJSONObject(index)
         val uri = item.getString("uri")
@@ -134,6 +134,7 @@ internal object ConsentJournal {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             val body = cipher.doFinal(encodeConsentJournal(entry).toByteArray(Charsets.UTF_8))
+            require(cipher.iv.size.toLong() + body.size <= MAX_JOURNAL_BYTES)
             val target = file(context)
             val tmp = File(context.noBackupFilesDir, "$FILE_NAME.tmp")
             tmp.outputStream().use { out ->

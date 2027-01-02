@@ -28,6 +28,18 @@ class InfoCrashRegressionTest {
         }
     }
 
+    @Test fun failedAiParseDoesNotBecomeNegativeBadge() {
+        assertNull(infoBadgeObservation(parseStage<Result<AiDetection?>> { throw IllegalStateException("malformed") }, "IMG_123.jpg"))
+        assertEquals(BadgeFlags(false), infoBadgeObservation(Result.success(null), "IMG_123.jpg"))
+        assertEquals(BadgeFlags(true), infoBadgeObservation(Result.success(AiDetection(AiSource.Generic, "AI", "test")), "IMG_123.jpg"))
+    }
+
+    @Test fun partialObservationCannotErasePositiveEvidenceForSameRevision() {
+        assertEquals(BadgeFlags(true), mergeBadgeObservation(BadgeFlags(true), BadgeFlags(false)))
+        assertEquals(BadgeFlags(true), mergeBadgeObservation(BadgeFlags(false), BadgeFlags(true)))
+        assertEquals(BadgeFlags(false), mergeBadgeObservation(null, BadgeFlags(false)))
+    }
+
     @Test fun nonFiniteExifNumbersDropOnlyTheirField() {
         assertEquals("", formatShutter(Double.POSITIVE_INFINITY))
         assertEquals("", formatShutter(Double.NaN))

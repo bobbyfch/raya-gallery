@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewerReconcileTest {
+    @Test fun externalGrantCannotPersistOldViewerWindow() {
+        val local = (0L..999L).toList()
+        assertEquals((250L..750L).map(Long::toString), localViewerRestoreWindow(local, "500", Long::toString, { it }))
+        assertEquals(emptyList<String>(), localViewerRestoreWindow(listOf(-1L), "-1", Long::toString, { it }))
+        assertEquals(emptyList<String>(), localViewerRestoreWindow(local, "missing", Long::toString, { it }))
+    }
+
 
     private data class Fake(val id: Long, val name: String = "$id.jpg", val trashed: Boolean = false) {
         val key get() = "content://media/external/images/media/$id"

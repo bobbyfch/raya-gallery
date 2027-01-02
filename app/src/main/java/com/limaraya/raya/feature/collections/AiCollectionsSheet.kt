@@ -258,7 +258,8 @@ internal fun AiCollectionsContent(
                     icon = R.drawable.ic_raya_sparkle_light,
                 ) {
                     scope.launch {
-                        AiCollectionsCache.forgetUnreadable(context)
+                        if (!resetScanCacheForRetry(AutoScanPhase.Ai) { AiCollectionsCache.forgetUnreadable(context) }) return@launch
+                        AutoCollectionsState.aiVersion.value++
                         AutoCollections.resume(context, AutoScanPhase.Ai)
                     }
                 }

@@ -67,6 +67,7 @@ class ConsentFlowTest {
             ),
         )
         assertEquals(entry, decodeConsentJournal(encodeConsentJournal(entry)))
+        assertNull(decodeConsentJournal(encodeConsentJournal(entry.copy(doneBefore = 599))))
         assertNull(decodeConsentJournal("not json"))
         assertNull(decodeConsentJournal("""{"v":2}"""))
         assertNull(

@@ -281,6 +281,8 @@ class AlbumCoverTest {
         assertEquals("", negative.effectiveUri())
         assertEquals("", CoverChoice.legacy("-1:content://media/1").effectiveUri())
         assertEquals("", CoverChoice.legacy("999:x").effectiveUri())
+        assertEquals("", CoverChoice.legacy("2147483647:x").effectiveUri())
+        assertNull(decodeAlbumCovers(encodeAlbumCovers(mapOf("f:2147483647:x" to choice(2)))))
         assertEquals("", CoverChoice.legacy("tanpa-separator").effectiveUri())
         assertEquals("", CoverChoice.legacy(":x").effectiveUri())
         // Opaque pre-length-prefix keys stay valid (old backups).

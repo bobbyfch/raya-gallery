@@ -146,7 +146,7 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.gallerySnapshotRevoked
-import com.limaraya.raya.data.viewerRestoreWindow
+import com.limaraya.raya.data.localViewerRestoreWindow
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.partitionGalleryScope
@@ -832,13 +832,11 @@ private fun RayaApp(
 
     // Catat jendela snapshot + posisi viewer untuk restore process death.
     LaunchedEffect(backStack.lastOrNull(), vm.viewerCurrentKey) {
-        if (backStack.lastOrNull() == Route.Viewer &&
-            vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id >= 0 }
-        ) {
-            savedViewerKeys = viewerRestoreWindow(
-                vm.viewerItems.map { it.key }, vm.viewerCurrentKey,
+        if (backStack.lastOrNull() == Route.Viewer && vm.viewerItems.isNotEmpty()) {
+            savedViewerKeys = localViewerRestoreWindow(
+                vm.viewerItems, vm.viewerCurrentKey, MediaItem::key, MediaItem::id,
             )
-            savedViewerKey = vm.viewerCurrentKey
+            savedViewerKey = vm.viewerCurrentKey?.takeIf { it in savedViewerKeys }
         }
     }
     // Sesudah process death route Viewer bisa kembali sebelum snapshot-nya:
@@ -849,9 +847,9 @@ private fun RayaApp(
     val libraryItems by vm.items.collectAsState()
     LaunchedEffect(backStack.lastOrNull(), restoreLibraryLoading, libraryItems) {
         if (backStack.lastOrNull() == Route.Viewer && vm.viewerItems.isEmpty() &&
-            savedViewerKeys.isNotEmpty() && !restoreLibraryLoading
+            !restoreLibraryLoading
         ) {
-            if (!vm.restoreViewer(savedViewerKeys, savedViewerKey)) {
+            if (!canRestoreViewerSession(savedViewerKeys, savedViewerKey) || !vm.restoreViewer(savedViewerKeys, savedViewerKey)) {
                 backStack.removeAt(backStack.lastIndex)
                 if (backStack.isEmpty()) backStack.pushRoute(Route.Home)
             }
@@ -934,6 +932,10 @@ private fun RayaApp(
         viewerOriginTab = tab
         vm.clearSelection()
         vm.openViewer(list, item)
+        savedViewerKeys = localViewerRestoreWindow(
+            vm.viewerItems, vm.viewerCurrentKey, MediaItem::key, MediaItem::id,
+        )
+        savedViewerKey = vm.viewerCurrentKey?.takeIf { it in savedViewerKeys }
         backStack.pushRoute(Route.Viewer)
     }
 

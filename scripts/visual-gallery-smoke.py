@@ -159,19 +159,38 @@ def display_config():
     return width, height, int(densities[-1])
 
 
+def parse_main_pid(raw):
+    if not re.fullmatch(r"[1-9][0-9]*", raw.strip()):
+        raise SmokeError("Raya main process missing or ambiguous")
+    return int(raw.strip())
+
+
+def main_pid():
+    return parse_main_pid(adb("shell", f"pidof {PKG} || true"))
+
+
 class Reporter:
     def __init__(self, out):
         self.out = out
         out.mkdir(parents=True, exist_ok=False)
         self.steps = []
         self.last_xml = None
+        self.pid = None
+
+    def check_process(self):
+        current = main_pid()
+        if self.pid is not None and current != self.pid:
+            raise SmokeError(f"Unexpected Raya process restart: {self.pid} -> {current}")
+        self.pid = current
 
     def dump(self):
+        self.check_process()
         result = adb("shell", "uiautomator", "dump", "/sdcard/raya-visual-smoke.xml", timeout=30)
         if "dumped to:" not in result.lower():
             raise TransientDump("UIAutomator did not report a fresh dump")
         raw = adb("exec-out", "cat", "/sdcard/raya-visual-smoke.xml", binary=True)
         self.last_xml = raw
+        self.check_process()
         return ET.fromstring(raw)
 
     def wait(self, *labels, click=False, seconds=40, described=False):
@@ -209,6 +228,7 @@ class Reporter:
                 self.swipe()
         adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
         time.sleep(.6)
+        self.check_process()
 
     def swipe(self):
         w, h, _ = display_config()
@@ -256,6 +276,7 @@ class Reporter:
     def back(self):
         adb("shell", "input", "keyevent", "4")
         time.sleep(.5)
+        self.check_process()
 
 
 def start_moments(reporter):
@@ -263,7 +284,10 @@ def start_moments(reporter):
                    "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PKG).strip().splitlines()[-1]
     if not activity.startswith(PKG + "/"):
         raise SmokeError("Could not resolve Raya launcher")
+    if reporter.pid is not None:
+        reporter.check_process()
     adb("shell", "am", "force-stop", PKG)
+    reporter.pid = None  # explicit restart is the only reset boundary
     adb("shell", "am", "start", "-W", "-n", activity)
     # If an update/permission dialog is blocking the already-prepared QA app,
     # stop rather than pressing arbitrary buttons or bypassing the dialog.
@@ -708,6 +732,25 @@ def ensure_disposable(expected):
 
 
 def self_test():
+    assert parse_main_pid("142\n") == 142
+    for bad in ("", "0", "1 2", "error", "-1"):
+        try:
+            parse_main_pid(bad)
+        except SmokeError:
+            continue
+        raise AssertionError("Invalid PID accepted")
+    from unittest.mock import patch
+    reporter = Reporter.__new__(Reporter)
+    reporter.pid = 42
+    with patch(__name__ + ".main_pid", return_value=42):
+        reporter.check_process()
+    with patch(__name__ + ".main_pid", return_value=43):
+        try:
+            reporter.check_process()
+        except SmokeError:
+            pass
+        else:
+            raise AssertionError("Silent process restart accepted")
     root = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]"><node package="com.limaraya.raya" text="Time capsules&#10;Save a memory" bounds="[5,5][85,40]"/></node></hierarchy>')
     found = find_node(root, ["Time capsules"], click=True)
     assert check_bounds(found, 640, 1136, 320, click=True) == (0,0,96,96)

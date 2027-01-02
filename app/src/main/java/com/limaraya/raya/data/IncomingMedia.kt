@@ -137,12 +137,14 @@ internal suspend fun saveIncomingCopies(context: Context, items: List<MediaItem>
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
+                        if (!incomingCopyFits(item.sizeBytes, total, count)) throw java.io.IOException("Source size changed during copy")
                         output.write(buffer, 0, count)
                         total += count
                     }
                     total
                 }
             } ?: 0L
+            ensureActive()
             if (written > 0 && (item.sizeBytes == 0L || written == item.sizeBytes)) {
                 val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 committed = resolver.update(target, ready, null, null) == 1
