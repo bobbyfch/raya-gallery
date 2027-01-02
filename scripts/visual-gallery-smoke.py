@@ -561,7 +561,7 @@ def reveal_action(reporter, *labels, attempts=7):
                 # In landscape the sticky header occupies much of the screen.
                 # A normal full-screen swipe jumped over the Trash row entirely.
                 # Slow, short movements reveal a row without flinging past it.
-                if attempt < 5:
+                if attempt < attempts - 2:
                     start = h * 75 // 100
                     delta = int(38 * density / 160)
                     adb("shell", "input", "swipe", str(w//2), str(start),
@@ -706,7 +706,11 @@ def run_layout(out, name, focused=False):
         # can be found regardless of where the collections header was.
         start_moments(reporter)
         reporter.tap("You", "Kamu")
-        reveal_action(reporter, "Memories", "Kenangan")
+        # Landscape evidence #37: the small drags moved the shortcut grid
+        # only 166px net before the reverse; Memories is the third row.
+        # Allow enough bounded forward steps to reach it without replacing
+        # the actual grid journey with a drawer shortcut.
+        reveal_action(reporter, "Memories", "Kenangan", attempts=11)
         reporter.tap("Memories", "Kenangan")
         reporter.capture("06-memories", "Memories", "Kenangan")
         reporter.tap("Time capsules", "Kapsul waktu")
@@ -901,6 +905,24 @@ def self_test():
         except SmokeError:
             pass
         assert fake.call_count == 2
+    # QA #37: a compact landscape shortcut target is deeper than the
+    # default five forward swipes. With an extended budget the reverse
+    # must not occur at swipe five. Assert actual harness direction and
+    # still fail if the exact target never appears.
+    from unittest.mock import Mock
+    missing = Mock(last_xml=b'<hierarchy/>')
+    missing.wait.side_effect = SmokeError("target absent")
+    with patch(__name__ + ".display_config", return_value=(1136,640,320)), \
+         patch(__name__ + ".adb") as taps, patch(__name__ + ".time.sleep"):
+        try:
+            reveal_action(missing, "Memories", attempts=11)
+            raise AssertionError("absent target must fail")
+        except SmokeError:
+            pass
+        swipes = [c.args for c in taps.call_args_list]
+        assert len(swipes) == 10
+        assert all(int(c[4]) > int(c[6]) for c in swipes[:9])
+        assert int(swipes[-1][4]) < int(swipes[-1][6])
     print("PASS: merged semantics, exact matching, ancestor tap, bounds, theme parsing and cleanup guards")
 
 

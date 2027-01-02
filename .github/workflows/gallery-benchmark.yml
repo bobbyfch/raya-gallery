@@ -27,10 +27,18 @@ on:
         options:
           - all
           - wide
+          - nav
           - nav-phone
           - nav-wide
           - editor-phone
           - editor-wide
+      gpu_mode:
+        description: "Emulator graphics backend (swiftshader is a diagnostic alternative, not a product change)"
+        type: choice
+        default: software
+        options:
+          - software
+          - swiftshader
       extended_on_failure:
         description: "Retained for compatibility; isolated QA suites collect diagnostics independently"
         type: boolean
@@ -52,7 +60,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite: ${{ fromJSON(!inputs.visual_smoke && '["benchmark"]' || inputs.visual_suite == 'wide' && '["nav-wide","editor-wide"]' || inputs.visual_suite == 'all' && '["nav-phone","nav-wide","editor-phone","editor-wide"]' || format('["{0}"]', inputs.visual_suite)) }}
+        suite: ${{ fromJSON(!inputs.visual_smoke && '["benchmark"]' || inputs.visual_suite == 'wide' && '["nav-wide","editor-wide"]' || inputs.visual_suite == 'nav' && '["nav-phone","nav-wide"]' || inputs.visual_suite == 'all' && '["nav-phone","nav-wide","editor-phone","editor-wide"]' || format('["{0}"]', inputs.visual_suite)) }}
     name: QA (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -113,9 +121,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qa-results"
           python3 scripts/collect-runtime-license-notices.py app/build/reports/raya-license-review/resolved-input.json "$RUNNER_TEMP/qa-results/runtime-licenses"
       - name: Boot dedicated emulator
+        env:
+          GPU_MODE: ${{ inputs.gpu_mode || 'software' }}
         run: |
           mkdir -p "$RUNNER_TEMP/qa-results"
-          "$ANDROID_HOME/emulator/emulator" -avd raya-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -memory 2048 -partition-size 8192 > "$RUNNER_TEMP/qa-results/emulator.log" 2>&1 &
+          case "$GPU_MODE" in software|swiftshader) ;; *) exit 1 ;; esac
+          printf '%s\n' "$GPU_MODE" > "$RUNNER_TEMP/qa-results/gpu-mode.txt"
+          "$ANDROID_HOME/emulator/emulator" -avd raya-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU_MODE" -memory 2048 -partition-size 8192 > "$RUNNER_TEMP/qa-results/emulator.log" 2>&1 &
           emulator_pid=$!
           echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
           export ANDROID_SERIAL=emulator-5554

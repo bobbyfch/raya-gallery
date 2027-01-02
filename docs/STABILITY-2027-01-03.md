@@ -125,3 +125,41 @@ or distribution changes. CI baseline succeeded; actual device behavior was not e
 - #36 failed nav phone benchmark: five cold am-start samples p50 2447 ms,
   p95/p99 5317 ms, 71/74 gfxinfo frames marked janky in software emulator.
   No real-device, clean before/after performance or battery claim.
+
+## Runtime follow-up — candidate 939ca29
+
+- [CI #366](https://github.com/bobbyfch/raya-gallery/actions/runs/53346678723)
+  passed. [QA #37](https://github.com/bobbyfch/raya-gallery/actions/runs/53348632191)
+  ran all four suites with 100 synthetic images on Android 15/API 35. Both
+  editor suites passed, including normal/large-font Info, repeated Back and
+  tablet/landscape. All four crash buffers were empty. Phone 320dp and
+  landscape drawer screenshots show the previous Home-overlay layering defect
+  no longer visible (artifacts 18485968883 and 18487203022).
+- Navigation suites were **not** green. One phone UI ANR while entering the
+  second local picker sequence: actual OS report, PID 7180, 20:04:58 UTC, after
+  successful Memories, native date picker, Tools and Favorites screenshots.
+  Main is in Dialog.dismiss -> HardwareRenderer.destroy -> RenderProxy::destroy
+  waiting for RenderThread; RenderThread is blocked in BufferQueueProducer
+  dequeueBuffer -> emulator EGL swapBuffers. Emulator log records invalid
+  ColorBuffer errors and ANGLE/SwiftShader + lavapipe software rendering.
+  This is a graphics-path ANR, not evidence of app main-thread media I/O.
+  Classification: **suspected emulator renderer issue, not proven**, remain
+  blocked until controlled retry. No app design or exception masking change.
+  Android ANR guidance recognizes GPU hangs as an input-dispatch ANR cause:
+  https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs
+- Landscape missing Memories: exact screenshots/XML show the root shortcut
+  grid scrolled 166px net (Shortcuts y354→188; Favorites y474→308), but never
+  reached the third row. Drawer action already completed. The harness's five
+  forward small swipes then reverse were insufficient. Extend only this
+  target's bounded reveal budget; retain direct grid journey and strict target,
+  not substitute the drawer. Host mock test fails with original hard-coded
+  threshold and passes with the bounded budget; runtime remains unverified.
+- Retry just both navigation suites (same app source), with explicit
+  `swiftshader` backend as a controlled renderer alternative, not Android UI
+  changes. Default remains `software`; record selected backend, raw logs and
+  all existing crash/ANR gates. No performance comparisons between backends:
+  https://developer.android.com/studio/run/emulator-acceleration
+- If the ANR repeats on the alternate backend, isolate picker/window lifecycle
+  on a fresh emulator/device with the exact trace before another app patch.
+  Neither an empty Java crash log nor an alternate-backend pass establishes
+  zero ANR on physical phones or on the original renderer.
