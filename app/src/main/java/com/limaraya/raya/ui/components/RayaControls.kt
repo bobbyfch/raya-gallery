@@ -1,6 +1,10 @@
 package com.limaraya.raya.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -11,6 +15,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,10 +53,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 
 /**
  * Shared Raya controls: one geometry language for segmented choices,
@@ -93,7 +105,7 @@ internal fun <T> RayaSegmented(
     // Touch bounds are the full 48dp row; the painted track is 44dp and
     // the active pill 36dp, all concentric. Press/focus feedback is
     // painted on the 36dp pill itself, never on the invisible touch box.
-    Box(
+    BoxWithConstraints(
         modifier.fillMaxWidth().height(RayaControlGeometry.touchHeight),
         contentAlignment = Alignment.Center,
     ) {
@@ -101,6 +113,32 @@ internal fun <T> RayaSegmented(
             Modifier.fillMaxWidth().height(RayaControlGeometry.segmentedTrackHeight)
                 .clip(PillShape)
                 .background(colors.surfaceContainerHigh),
+        )
+        // Pill aktif meluncur spring, sama seperti dock bawah.
+        val motion = LocalMotionMode.current
+        val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val physical = if (rtl) options.lastIndex - selectedIndex else selectedIndex
+        val indicator by animateFloatAsState(
+            physical.toFloat(),
+            if (motion == MotionMode.Penuh) spring(dampingRatio = 0.84f, stiffness = 460f)
+            else snap(),
+            label = "segmentedIndicator",
+        )
+        val itemWidth = (maxWidth - Bloom.fine * 2) / options.size
+        val density = LocalDensity.current
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .offset {
+                    IntOffset(
+                        with(density) { (Bloom.fine + itemWidth * indicator).roundToPx() }, 0,
+                    )
+                }
+                .width(itemWidth)
+                .height(RayaControlGeometry.segmentedActiveHeight)
+                .shadow(2.dp, PillShape, clip = false)
+                .clip(PillShape)
+                .background(if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.24f)),
         )
         Row(
             Modifier.fillMaxWidth().fillMaxHeight()
@@ -113,6 +151,14 @@ internal fun <T> RayaSegmented(
                 val interaction = remember(value) { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
                 val focused by interaction.collectIsFocusedAsState()
+                val itemColor by animateColorAsState(
+                    when {
+                        !enabled -> colors.onSurface.copy(alpha = 0.38f)
+                        active -> colors.onPrimary
+                        else -> colors.onSurfaceVariant
+                    },
+                    motionEffectsSpec(LocalMotionMode.current), label = "segmentedColor",
+                )
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .pressScale(interaction, pressedScale = 0.97f)
@@ -128,18 +174,11 @@ internal fun <T> RayaSegmented(
                 ) {
                     Row(
                         Modifier.fillMaxWidth().height(RayaControlGeometry.segmentedActiveHeight)
-                            .then(
-                                if (active) Modifier.shadow(1.dp, PillShape)
-                                else Modifier
-                            )
                             .clip(PillShape)
                             .background(
-                                when {
-                                    active -> colors.primary
-                                    pressed || focused ->
-                                        colors.onSurface.copy(alpha = 0.08f)
-                                    else -> Color.Transparent
-                                }
+                                if (!active && (pressed || focused))
+                                    colors.onSurface.copy(alpha = 0.08f)
+                                else Color.Transparent
                             )
                             .then(
                                 if (active || focused) Modifier.border(
@@ -157,7 +196,7 @@ internal fun <T> RayaSegmented(
                                 icon,
                                 null,
                                 Modifier.size(Bloom.smallIcon),
-                                tint = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                                tint = itemColor,
                             )
                             Spacer(Modifier.width(Bloom.fine))
                         }
@@ -165,11 +204,7 @@ internal fun <T> RayaSegmented(
                             label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = when {
-                                !enabled -> colors.onSurface.copy(alpha = 0.38f)
-                                active -> colors.onPrimary
-                                else -> colors.onSurfaceVariant
-                            },
+                            color = itemColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
@@ -195,6 +230,22 @@ internal fun RayaChoiceChip(
     val interaction = remember(label, selected) { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val chipBg by animateColorAsState(
+        when {
+            selected -> colors.primary
+            pressed || focused -> colors.onSurface.copy(alpha = 0.10f)
+            else -> colors.surfaceContainerHigh
+        },
+        motionEffectsSpec(LocalMotionMode.current), label = "chipBg",
+    )
+    val chipFg by animateColorAsState(
+        when {
+            !enabled -> colors.onSurface.copy(alpha = 0.38f)
+            selected -> colors.onPrimary
+            else -> colors.onSurfaceVariant
+        },
+        motionEffectsSpec(LocalMotionMode.current), label = "chipFg",
+    )
     // 48dp touch bounds, 36dp painted pill; feedback stays on the pill.
     Box(
         modifier.heightIn(min = RayaControlGeometry.touchHeight)
@@ -213,13 +264,7 @@ internal fun RayaChoiceChip(
         Row(
             Modifier.height(RayaControlGeometry.choiceChipHeight)
                 .clip(PillShape)
-                .background(
-                    when {
-                        selected -> colors.primary
-                        pressed || focused -> colors.onSurface.copy(alpha = 0.10f)
-                        else -> colors.surfaceContainerHigh
-                    }
-                )
+                .background(chipBg)
                 .then(
                     if (focused) Modifier.border(
                         0.5.dp, colors.onSurface.copy(alpha = 0.24f), PillShape,
@@ -234,7 +279,7 @@ internal fun RayaChoiceChip(
                     icon,
                     null,
                     Modifier.size(Bloom.smallIcon),
-                    tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    tint = chipFg,
                 )
                 Spacer(Modifier.width(Bloom.fine))
             } else if (leading != null) {
@@ -245,11 +290,7 @@ internal fun RayaChoiceChip(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = when {
-                    !enabled -> colors.onSurface.copy(alpha = 0.38f)
-                    selected -> colors.onPrimary
-                    else -> colors.onSurfaceVariant
-                },
+                color = chipFg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

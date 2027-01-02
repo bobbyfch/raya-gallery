@@ -1,5 +1,12 @@
 # Raya Gallery
 
+## v1.2.1 — Plush mascots, living glass
+
+- 🧸 Five soft plush Limaraya mascot avatars from the Kala master, in a tidier picker with a big preview stage.
+- 🫧 Clearer liquid glass on the floating dock and chrome, with a spring indicator that glides between menus.
+- ✨ Menu, shelf and segmented changes now move with a light spring; reduced-motion modes stay calm.
+- 🎨 Rounder, bolder Kala icons across the app.
+
 ## v1.2.0 — Kala redesign
 
 - 🌼 A calmer Kala look: floating glass navigation, left-aligned titles and pill shelves.

@@ -1,6 +1,14 @@
 package com.limaraya.raya.ui.components
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -42,6 +51,8 @@ import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.deriveAvatarIdentity
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.data.MotionMode
 
 /**
  * Terapkan avatar saja: identitas visual, tidak menyentuh warna tema,
@@ -183,9 +194,13 @@ private fun AvatarPillChoice(
     onPick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val pillBg by animateColorAsState(
+        if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+        motionEffectsSpec(LocalMotionMode.current), label = "avatarPillBg",
+    )
     Row(
-        modifier.height(48.dp).clip(PillShape)
-            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+        modifier.height(52.dp).clip(PillShape)
+            .background(pillBg)
             .then(
                 if (selected) Modifier.border(2.dp, colors.primary, PillShape) else Modifier,
             )
@@ -225,11 +240,30 @@ private fun AvatarChoiceTile(
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
+    val motion = LocalMotionMode.current
+    val pop by animateFloatAsState(
+        if (selected && motion == MotionMode.Penuh) 1.07f else 1f,
+        if (motion == MotionMode.Penuh) spring(dampingRatio = 0.62f, stiffness = 520f)
+        else motionSpec(motion),
+        label = "avatarPop",
+    )
+    val tileBg by animateColorAsState(
+        if (selected) colors.primaryContainer.copy(alpha = 0.72f)
+        else colors.surfaceContainerLow,
+        motionEffectsSpec(motion), label = "avatarTileBg",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
         modifier = Modifier.fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(tileBg)
+            .then(
+                if (selected) Modifier.border(
+                    1.5.dp, colors.primary.copy(alpha = 0.55f),
+                    androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                ) else Modifier,
+            )
             .selectable(selected = selected, role = Role.RadioButton) {
                 if (!selected) {
                     if (hapticsEnabled) haptics.performHapticFeedback(
@@ -241,9 +275,12 @@ private fun AvatarChoiceTile(
                 contentDescription = t(
                     "Mascot avatar ${persona.label}", "Avatar maskot ${persona.label}")
             }
-            .padding(vertical = Bloom.fine),
+            .padding(vertical = 10.dp),
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
+        Box(
+            Modifier.graphicsLayer { scaleX = pop; scaleY = pop },
+            contentAlignment = Alignment.BottomEnd,
+        ) {
             Box(
                 Modifier.size(52.dp).clip(CircleShape)
                     .then(
@@ -254,9 +291,14 @@ private fun AvatarChoiceTile(
             ) {
                 PersonaAvatarCircle(persona, 52.dp)
             }
-            if (selected) {
+            AnimatedVisibility(
+                visible = selected,
+                enter = scaleIn(spring(dampingRatio = 0.58f, stiffness = 560f)) + fadeIn(),
+                exit = scaleOut() + fadeOut(),
+            ) {
                 Box(
-                    Modifier.size(20.dp).clip(CircleShape).background(colors.primary),
+                    Modifier.size(20.dp).clip(CircleShape).background(colors.primary)
+                        .border(2.dp, colors.surface, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     RayaIcon(
@@ -300,8 +342,13 @@ internal fun ThemeColorPicker(
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                val swatchScale by animateFloatAsState(
+                    if (isSelected && LocalMotionMode.current == MotionMode.Penuh) 1.08f else 1f,
+                    spring(dampingRatio = 0.62f, stiffness = 520f), label = "swatchPop",
+                )
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(seed)
+                    Modifier.size(44.dp).graphicsLayer { scaleX = swatchScale; scaleY = swatchScale }
+                        .clip(CircleShape).background(seed)
                         .then(
                             if (isSelected) Modifier.border(
                                 3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)

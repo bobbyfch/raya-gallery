@@ -69,17 +69,18 @@ def convert(root, source, tint, mode=None):
         kwargs={"pathData":path,"fillColor":fill}
         if attrib.get("fill-rule","nonzero")=="evenodd": kwargs["fillType"]="evenOdd"
         if stroke!="#00000000":
-            # Raya stroke: upstream 1.5 terasa terlalu tipis di 22dp
-            # (vonis Bobby 27 Des 2026); skala 4/3 -> 2.0 di viewport 24,
-            # setara bobot ikon X/Material. Bentuk glyph tidak berubah.
-            kwargs.update(strokeColor=stroke,strokeWidth=num(float(attrib.get("stroke-width","1"))*4/3),
-                strokeLineCap=attrib.get("stroke-linecap","butt"),
-                strokeLineJoin=attrib.get("stroke-linejoin","miter"),
+            # Ikon kalav2: stroke 2.2 di viewport 24, ujung dan
+            # sambungan membulat (sistem ikon situs kalav2), bukan
+            # butt/miter kotak bawaan upstream. Glyph tidak berubah,
+            # hanya bobot dan kelembutan garisnya.
+            kwargs.update(strokeColor=stroke,strokeWidth=num(float(attrib.get("stroke-width","1"))*2.2/1.5),
+                strokeLineCap="round",
+                strokeLineJoin="round",
                 strokeMiterLimit=attrib.get("stroke-miterlimit","4"))
         ET.SubElement(parent,"path",android(**kwargs))
 
 
-def stroke(root,path,tint,width="2"):
+def stroke(root,path,tint,width="2.2"):
     ET.SubElement(root,"path",android(pathData=path,fillColor="#00000000",
         strokeColor=tint,strokeWidth=width,strokeLineCap="round",strokeLineJoin="round"))
 

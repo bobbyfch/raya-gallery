@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -85,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
@@ -346,8 +348,37 @@ private fun NavRow(
         val fontScale = effectiveChromeFontScale()
         val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
         val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
-        // Indikator aktif pill M3 Expressive + ikon terisi + label
-        // semibold; scrub tahan-geser tetap mempratinjau tab dilewati.
+        // Indikator aktif pill Biru Rumah meluncur spring antar-tab
+        // (satu permukaan bergerak, bukan background per item yang
+        // berkedip); scrub tahan-geser ikut mempratinjau tab dilewati.
+        val shownIndex = tabs.indexOf(shownTab).coerceAtLeast(0)
+        val physicalIndex = if (rtl) tabs.lastIndex - shownIndex else shownIndex
+        val indicatorIndex by animateFloatAsState(
+            targetValue = physicalIndex.toFloat(),
+            animationSpec = if (motion == MotionMode.Penuh)
+                spring(dampingRatio = 0.82f, stiffness = 420f) else snap(),
+            label = "navIndicator",
+        )
+        val density = LocalDensity.current
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .padding(bottom = labelLine)
+                .offset {
+                    IntOffset(
+                        x = with(density) {
+                            (itemWidth * indicatorIndex + DockGeometry.pillInsetHorizontal).roundToPx()
+                        },
+                        y = 0,
+                    )
+                }
+                .width(itemWidth - DockGeometry.pillInsetHorizontal * 2)
+                .fillMaxHeight()
+                .padding(vertical = DockGeometry.capsuleVerticalPadding)
+                .shadow(6.dp, RoundedCornerShape(50), clip = false)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
+        )
         Row(
             Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
@@ -400,12 +431,12 @@ private fun NavRow(
                 val highlighted = shownTab == option
                 val interaction = remember(option) { MutableInteractionSource() }
                 val iconScale by animateFloatAsState(
-                    if (highlighted && motion == MotionMode.Penuh) 1.08f else 1f,
+                    if (highlighted && motion == MotionMode.Penuh) 1.14f else 1f,
                     motionSpec(motion), label = "navIconScale",
                 )
                 val tint by animateColorAsState(
-                    if (highlighted) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (highlighted) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                     motionEffectsSpec(motion), label = "navTint",
                 )
                 // Item aktif = pill Biru Rumah penuh (kalav2): ikon +
@@ -430,10 +461,6 @@ private fun NavRow(
                     Modifier.fillMaxSize()
                         .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = DockGeometry.capsuleVerticalPadding)
                         .clip(RoundedCornerShape(50))
-                        .background(
-                            if (highlighted) MaterialTheme.colorScheme.primary
-                            else Color.Transparent,
-                        )
                         .pressScale(interaction, pressedScale = .96f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
@@ -441,8 +468,11 @@ private fun NavRow(
                     Box(contentAlignment = Alignment.Center) {
                         RayaIcon(
                             tabIcon(option, highlighted), contentDescription = null,
-                            modifier = Modifier.size(DockGeometry.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                            tint = if (highlighted) MaterialTheme.colorScheme.onPrimary else tint,
+                            modifier = Modifier.size(DockGeometry.icon).graphicsLayer {
+                                scaleX = iconScale; scaleY = iconScale
+                                translationY = if (highlighted) -2f else 0f
+                            },
+                            tint = tint,
                         )
                         if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
                             Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-2).dp),
@@ -452,7 +482,7 @@ private fun NavRow(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = dockLabelStyle(),
                         fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                        color = if (highlighted) MaterialTheme.colorScheme.onPrimary else tint,
+                        color = tint,
                         autoSize = if (effectiveChromeFontScale() > 1.3f)
                             TextAutoSize.StepBased(minFontSize = 9.sp,
                                 maxFontSize = dockLabelFontSizeSp().coerceAtLeast(9f).sp,

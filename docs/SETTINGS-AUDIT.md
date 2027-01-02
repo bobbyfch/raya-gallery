@@ -78,7 +78,7 @@ luminance-aware checkmark. Old accents migrate to the nearest theme
 color (Material You/custom/monochrome/blues to Nila). Legacy launcher
 aliases stay registered with fixed Light/Dark variants; a legacy
 installed icon stays until its owner picks a new icon. Built-in avatars
-are the five vector Limaraya mascots plus You; a stored
+are the five plush Limaraya mascots plus You; a stored
 Orang/Pet/Tumbuhan/Instrumen slug migrates to the same member's mascot.
 Upload own photo remains.
 

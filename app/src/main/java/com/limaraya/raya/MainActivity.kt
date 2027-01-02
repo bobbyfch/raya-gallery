@@ -203,6 +203,7 @@ import com.limaraya.raya.feature.collections.SelectionTransferSession
 import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.rayaGlassSource
+import com.limaraya.raya.ui.components.rayaTabEnter
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -1733,7 +1734,7 @@ private fun RayaApp(
                             tab = RayaTab.Timeline
                         }
                     }
-                    // Switch content immediately; the navigation indicator owns the feedback.
+                    // Konten masuk beranimasi ringan; indikator pill meluncur spring.
                     val window = LocalConfiguration.current
                     val switchTab: (RayaTab) -> Unit = { next ->
                         if (next != tab) {
@@ -1809,6 +1810,13 @@ private fun RayaApp(
                                 access == MediaAccess.Limited && vmSelected.isEmpty() && tab != RayaTab.Tools,
                                 manageMediaAccess,
                             ) {
+                                Box(
+                                    Modifier.fillMaxSize().rayaTabEnter(
+                                        tab = tab,
+                                        order = prefs.settings.bottomBarOrder,
+                                        motion = motion,
+                                    ),
+                                ) {
                                 tabState.SaveableStateProvider(tab.storageId) {
                                 when (tab) {
                                     RayaTab.Timeline -> TimelineScreen(
@@ -2003,6 +2011,7 @@ private fun RayaApp(
                                         onPickerVisibilityChanged = { collectionPickerVisible = it },
                                         onRootVisibilityChanged = { collectionRootVisible = it },
                                     )
+                                }
                                 }
                                 }
                             }

@@ -59,16 +59,16 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
             // grading must follow Raya's palette even when system appearance
             // is light; don't let bright media or the ambient lift wash it out.
             edgeSoftness(1.dp)
-            edgeOutline(Color.White.copy(alpha = if (dark) 0.18f else 0.55f), 1.dp)
-            rimHighlight(0.35f, 1.dp, 0.5f)
+            edgeOutline(Color.White.copy(alpha = if (dark) 0.28f else 0.72f), 1.dp)
+            rimHighlight(0.62f, 1.5.dp, 0.65f)
             backgroundColor(surface)
             fallbackColor(surface)
             if (dark) {
                 contrast(-0.31f)
                 whitePoint(-0.23f)
-                chromaMultiplier(1.25f)
+                chromaMultiplier(1.38f)
                 ambientResponse(0f)
-                specularIntensity(0.12f)
+                specularIntensity(0.42f)
             } else {
                 contrast(GlassDefaults.contrast)
                 whitePoint(GlassDefaults.whitePoint)
@@ -76,9 +76,11 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
                 ambientResponse(GlassDefaults.ambientResponse)
                 specularIntensity(GlassDefaults.specularIntensity)
             }
-            // Tint rapat ala dock kalav2 terkirim (94-97% opak): label
-            // muted tetap >=4.5:1 di atas foto hitam/putih ekstrem.
-            tint(surface.copy(alpha = if (dark) 0.88f else 0.92f))
+            // Liquid glass yang benar-benar terlihat: tint cukup
+            // tembus agar warna foto hidup di pill, tetapi label
+            // inaktif memakai onSurface (bukan muted) sehingga tetap
+            // >=4.5:1 di atas backdrop hitam/putih ekstrem.
+            tint(surface.copy(alpha = if (dark) 0.72f else 0.66f))
         }
     }
     return this.hazeGlass(

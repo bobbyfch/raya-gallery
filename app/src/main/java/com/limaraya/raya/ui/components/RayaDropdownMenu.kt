@@ -75,7 +75,7 @@ internal fun RayaDropdownMenu(
         scrollState = scroll,
         offset = offset,
         shape = RoundedCornerShape(Bloom.panelRadius),
-        containerColor = palette.surface.copy(alpha = 0.97f),
+        containerColor = palette.surface.copy(alpha = 0.92f),
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
         border = BorderStroke(0.5.dp, palette.onSurface.copy(alpha = 0.10f)),

@@ -211,7 +211,7 @@ glass = (root / "ui/components/RayaGlass.kt").read_text()
 assert "fallbackColor(surface)" in glass and "backgroundColor(surface)" in glass
 assert "HazeSourceRetention.ClearWhenUnavailable" in glass
 assert "ambientResponse(0f)" in glass and "whitePoint(-0.23f)" in glass
-assert "if (dark) 0.88f else 0.92f" in glass
+assert "if (dark) 0.72f else 0.66f" in glass
 assert "whitePoint(GlassDefaults.whitePoint)" in glass
 # Reference sRGB tint calculation only (not GPU output). Check normal and
 # monochrome neutral foregrounds against adversarial black/white photos.
@@ -219,17 +219,20 @@ def srgb_lum(rgb):
     linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
     return sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722)))
 
-def reference_tint_contrast(surface, foreground, tint, backdrop):
-    bg = [(s * tint + backdrop * (1 - tint)) / 255 for s in surface]
-    lum = sorted((srgb_lum(bg), srgb_lum([c / 255 for c in foreground])))
+def reference_tint_contrast(surface, foreground, tint, backdrop, fg_alpha=0.82):
+    # Inactive dock labels are onSurface at 82% over the glass tint;
+    # active labels are white on the opaque primary pill.
+    bg = [s * tint + backdrop * (1 - tint) for s in surface]
+    fg = [c * fg_alpha + b * (1 - fg_alpha) for c, b in zip(foreground, bg)]
+    lum = sorted((srgb_lum([c / 255 for c in bg]), srgb_lum([c / 255 for c in fg])))
     return (lum[1] + 0.05) / (lum[0] + 0.05)
 
 for surface, foreground, tint, backdrop in (
-    ((22, 29, 66), (166, 174, 214), 0.88, 255),
-    ((0, 0, 0), (166, 174, 214), 0.88, 255),
-    ((18, 18, 18), (202, 202, 202), 0.88, 255),
-    ((255, 255, 255), (90, 98, 133), 0.92, 0),
-    ((250, 250, 250), (68, 68, 68), 0.92, 0),
+    ((22, 29, 66), (242, 244, 255), 0.72, 255),
+    ((0, 0, 0), (242, 244, 255), 0.72, 255),
+    ((18, 18, 18), (242, 242, 242), 0.72, 255),
+    ((255, 255, 255), (19, 26, 58), 0.66, 0),
+    ((250, 250, 250), (20, 20, 20), 0.66, 0),
 ):
     assert reference_tint_contrast(surface, foreground, tint, backdrop) >= 4.5
 auto = (root / "feature/collections/AutoCollections.kt").read_text()

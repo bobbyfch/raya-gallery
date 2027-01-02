@@ -41,8 +41,8 @@ internal object Bloom {
     // X anatomy, Raya tokens: flat edge-to-edge chrome, pill controls,
     // one card radius family. Alpha chrome everywhere except the bottom
     // bar, whose glass blur is confined to its own strip (RayaGlass).
-    const val chromeAlpha = 0.94f
-    const val chromeAlphaDark = 0.92f
+    const val chromeAlpha = 0.84f
+    const val chromeAlphaDark = 0.82f
     val cardRadius = 20.dp
     // Gallery chrome uses Kala's production palette; media stages retain neutral,
     // hue-free backgrounds to avoid changing the perception of photographs.

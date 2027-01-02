@@ -1,5 +1,12 @@
 package com.limaraya.raya.feature.collections
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -65,6 +75,8 @@ import com.limaraya.raya.ui.components.PersonaAvatarCircle
 import com.limaraya.raya.ui.components.applyAvatar
 import com.limaraya.raya.ui.components.currentAvatarIdentity
 import com.limaraya.raya.ui.components.matchColorToAvatar
+import com.limaraya.raya.ui.components.mascotTintColor
+import com.limaraya.raya.ui.components.motionEffectsSpec
 import com.limaraya.raya.ui.components.personaRingColor
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -72,6 +84,7 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -409,39 +422,65 @@ private fun ProfileEditDialog(
                 verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Pratinjau hidup di tengah: persis lingkaran yang tampil.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
+                // Panggung pratinjau: maskot plush besar di atas tint
+                // membernya, berganti dengan pop spring saat dipilih.
+                val stageTint by animateColorAsState(
+                    if (draftOwnPhoto) MaterialTheme.colorScheme.primaryContainer
+                    else mascotTintColor(draftPersona),
+                    motionEffectsSpec(LocalMotionMode.current), label = "avatarStage",
+                )
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 148.dp)
+                        .clip(RoundedCornerShape(Bloom.panelRadius))
+                        .background(stageTint)
+                        .padding(vertical = 16.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape)
-                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                            .padding(3.dp),
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (draftOwnPhoto) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(state.store.avatarFile)
-                                    .memoryCacheKey(
-                                        "profile-avatar-draft-${state.avatarVersion}-$uploadVersion")
-                                    .crossfade(false)
-                                    .build(),
-                                contentDescription = null,
-                                modifier = Modifier.size(42.dp).clip(CircleShape),
-                                contentScale = ContentScale.Crop,
+                        AnimatedContent(
+                            targetState = if (draftOwnPhoto) "own-$uploadVersion" else draftPersona.slug,
+                            transitionSpec = {
+                                (scaleIn(
+                                    spring(dampingRatio = 0.62f, stiffness = 480f),
+                                    initialScale = 0.82f,
+                                ) + fadeIn()) togetherWith fadeOut()
+                            },
+                            label = "avatarPreview",
+                        ) { _ ->
+                            if (draftOwnPhoto) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(state.store.avatarFile)
+                                        .memoryCacheKey(
+                                            "profile-avatar-draft-${state.avatarVersion}-$uploadVersion")
+                                        .crossfade(false)
+                                        .build(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(84.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                PersonaAvatarCircle(draftPersona, 84.dp, draftMode)
+                            }
+                        }
+                        Text(
+                            draftName.trim().ifEmpty { draftPersona.label },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (draftOwnPhoto) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF131A3A),
+                        )
+                        if (!draftOwnPhoto && draftPersona != RayaPersona.You) {
+                            Text(
+                                draftPersona.shapeLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF5A6285), maxLines = 1,
                             )
-                        } else {
-                            PersonaAvatarCircle(draftPersona, 42.dp, draftMode)
                         }
                     }
-                    Text(
-                        draftName.trim().ifEmpty { draftPersona.label },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
                 AvatarPickerSections(
                     selectedPersona = draftPersona,
@@ -489,10 +528,20 @@ private fun ProfileEditDialog(
                     draftName, { draftName = it.take(60) }, singleLine = true,
                     label = { Text(t("Display name (optional)", "Nama tampilan (opsional)")) },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                        unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 )
                 if (draftPersona != RayaPersona.You) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                     ) {
@@ -519,8 +568,11 @@ private fun ProfileEditDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !saving, onClick = {
-                if (saving) return@TextButton
+            Button(
+                enabled = !saving,
+                shape = RoundedCornerShape(50),
+                onClick = {
+                if (saving) return@Button
                 saving = true
                 val picked = draftPersona
                 val mode = draftMode
@@ -556,7 +608,8 @@ private fun ProfileEditDialog(
                     }
                     onDismiss()
                 }
-            }) { Text(t("Save", "Simpan")) }
+                },
+            ) { Text(t("Save", "Simpan"), fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = { cancel() }) { Text(t("Cancel", "Batal")) }

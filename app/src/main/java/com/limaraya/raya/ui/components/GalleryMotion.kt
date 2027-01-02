@@ -12,10 +12,21 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.RayaTab
+import com.limaraya.raya.data.normalizeTabOrder
+import kotlin.math.sign
 
 /**
  * One clock for navigation, shared media and its backdrop. Gesture previews
@@ -95,5 +106,48 @@ internal fun Modifier.galleryMediaMorph(
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
             boundsTransform = { _, _ -> GalleryMotion.media(predictive) },
         )
+    }
+}
+
+/**
+ * Transisi ganti menu utama: hanya permukaan masuk yang bergerak
+ * (fade + geser searah urutan tab + scale sangat halus), permukaan
+ * lama tidak ikut dikomposisi, jadi grid foto tidak membayar dua
+ * komposisi sekaligus. Semua dibaca di graphicsLayer (fase draw),
+ * bukan recomposition per frame. Ringan = fade pendek, Mati = diam.
+ */
+@Composable
+internal fun Modifier.rayaTabEnter(
+    tab: RayaTab,
+    order: List<RayaTab>,
+    motion: MotionMode,
+): Modifier {
+    val tabs = remember(order) { normalizeTabOrder(order) }
+    var previous by remember { mutableStateOf(tab) }
+    val direction = remember(tab, tabs) {
+        val from = tabs.indexOf(previous)
+        val to = tabs.indexOf(tab)
+        if (from < 0 || to < 0 || from == to) 1f else sign((to - from).toFloat())
+    }
+    val progress = remember(tab) { Animatable(if (motion == MotionMode.Mati) 1f else 0f) }
+    LaunchedEffect(tab, motion) {
+        previous = tab
+        when (motion) {
+            MotionMode.Mati -> progress.snapTo(1f)
+            MotionMode.Ringan -> progress.animateTo(1f, tween(120, easing = GalleryMotion.settleEasing))
+            MotionMode.Penuh -> progress.animateTo(
+                1f, spring(dampingRatio = 0.86f, stiffness = 420f),
+            )
+        }
+    }
+    return graphicsLayer {
+        val p = progress.value.coerceIn(0f, 1f)
+        alpha = 0.35f + 0.65f * p
+        translationX = if (motion == MotionMode.Penuh) {
+            direction * (1f - p) * 28.dp.toPx()
+        } else 0f
+        val scale = if (motion == MotionMode.Penuh) 0.992f + 0.008f * p else 1f
+        scaleX = scale
+        scaleY = scale
     }
 }

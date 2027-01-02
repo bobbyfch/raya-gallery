@@ -1439,7 +1439,7 @@ private fun FastScrollHandle(
                             IntOffset((-48).dp.roundToPx(), (fraction * trackPx).roundToInt() + 11.dp.roundToPx())
                         }
                         .clip(PillShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.84f))
                         .border(
                             0.5.dp,
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),

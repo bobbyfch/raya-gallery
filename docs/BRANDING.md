@@ -34,10 +34,11 @@ uses a separate social image. The obsolete 13-choice WebP has been retired.
 
 ## Profile avatars
 
-The five members are vector mascots drawn in code from the Kala shapes v6:
+The five members are soft plush mascots from the Kala master:
 Sarah's blue flower, Kirana's red sun, Aluna's navy moon, Naya's soft-blue
-swirl and Keira's coral drop, each with the locked cream face, red cheek
-marks and red shirt. No avatar raster files ship in the APK. Old
+swirl and Keira's coral drop, each with embroidered eyes, pink cheeks and
+the red flower shirt. Five 288x288 WebP files ship in drawable-nodpi,
+about 32 KB total. Old
 Orang/Pet/Tumbuhan/Instrumen choices migrate to the same member's mascot;
 the neutral You avatar uses the five-petal mark, and personal photo
 selection stays local.

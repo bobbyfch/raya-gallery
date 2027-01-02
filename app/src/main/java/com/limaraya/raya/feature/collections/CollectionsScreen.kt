@@ -19,6 +19,10 @@ import com.limaraya.raya.ui.components.gridCellContainsTouch
 import androidx.compose.ui.semantics.selected
 import com.limaraya.raya.data.OrganizeStore
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +65,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items as rowItems
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -109,6 +114,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -162,7 +170,10 @@ import com.limaraya.raya.ui.components.frameworkCanManageMedia
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.ui.components.motionEffectsSpec
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1731,8 +1742,31 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
         val fontScale = LocalDensity.current.fontScale
         val distributed = (maxWidth - Bloom.fine * (shelves.size - 1)) / shelves.size
         val itemWidth = maxOf(distributed, 56.dp * fontScale.coerceAtLeast(1f))
+        Box(Modifier.horizontalScroll(scroll)) {
+        // Pill aktif meluncur spring antar-rak, sama seperti dock.
+        val motion = LocalMotionMode.current
+        val selectedIndex = shelves.indexOf(selected).coerceAtLeast(0)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val physical = if (rtl) shelves.lastIndex - selectedIndex else selectedIndex
+        val indicator by animateFloatAsState(
+            physical.toFloat(),
+            if (motion == MotionMode.Penuh) spring(dampingRatio = 0.84f, stiffness = 460f)
+            else snap(),
+            label = "shelfIndicator",
+        )
+        val density = LocalDensity.current
+        Box(
+            Modifier.offset {
+                    IntOffset(
+                        with(density) { ((itemWidth + Bloom.fine) * indicator).roundToPx() }, 0,
+                    )
+                }
+                .width(itemWidth).heightIn(min = Bloom.target)
+                .clip(RoundedCornerShape(50))
+                .background(colors.primary),
+        )
         Row(
-            Modifier.horizontalScroll(scroll).selectableGroup(),
+            Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1742,11 +1776,14 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
             LaunchedEffect(active) {
                 if (active) bringIntoView.bringIntoView()
             }
+            val shelfFg by animateColorAsState(
+                if (active) colors.onPrimary else colors.onSurfaceVariant,
+                motionEffectsSpec(LocalMotionMode.current), label = "shelfFg",
+            )
             Box(
                 Modifier.width(itemWidth).heightIn(min = Bloom.target)
                     .bringIntoViewRequester(bringIntoView)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) colors.primary else Color.Transparent)
                     .selectable(
                         selected = active,
                         role = Role.Tab,
@@ -1759,11 +1796,12 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
                     shelf.label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    color = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    color = shelfFg,
                     maxLines = 1,
                     softWrap = false,
                 )
             }
+        }
         }
         }
     }
