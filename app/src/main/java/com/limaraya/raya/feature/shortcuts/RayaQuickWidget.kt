@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.shortcuts
 
+import com.limaraya.raya.data.safeString
+
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -26,12 +28,12 @@ internal object RayaQuickWidgetStore {
         AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider == ComponentName(context, RayaQuickWidget::class.java)
     }.getOrDefault(false)
     fun load(context: Context, id: Int): List<QuickDestination> = normalizeQuickWidgetActions(
-        prefs(context).getString(key(id), "").orEmpty().split(',')).ifEmpty { defaultQuickWidgetActions }
+        prefs(context).safeString(key(id), "").orEmpty().split(',')).ifEmpty { defaultQuickWidgetActions }
     fun save(context: Context, id: Int, actions: List<QuickDestination>): Boolean = actions.isNotEmpty() && owns(context, id) &&
         prefs(context).edit().putString(key(id), normalizeQuickWidgetActions(actions.map { it.wireId }).joinToString(",") { it.wireId }).commit()
     fun delete(context: Context, ids: IntArray) { prefs(context).edit().apply { ids.forEach { remove(key(it)) } }.apply() }
     fun restore(context: Context, oldIds: IntArray, newIds: IntArray) {
-        val saved = oldIds.map { prefs(context).getString(key(it), null) }
+        val saved = oldIds.map { prefs(context).safeString(key(it)) }
         prefs(context).edit().apply {
             oldIds.forEach { remove(key(it)) }
             newIds.forEachIndexed { index, id -> saved.getOrNull(index)?.let { putString(key(id), it) } }

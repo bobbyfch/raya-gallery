@@ -1,5 +1,9 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.data.safeBoolean
+
+import com.limaraya.raya.data.safeStringSet
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -155,10 +159,10 @@ internal fun RayaDaysSection(
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { context.getSharedPreferences("raya_recurring_days", 0) }
     var records by remember(prefs) {
-        mutableStateOf(decodeRayaDays(prefs.getStringSet("days", emptySet()).orEmpty()))
+        mutableStateOf(decodeRayaDays(prefs.safeStringSet("days")))
     }
     var automatic by remember(prefs) {
-        mutableStateOf(prefs.getBoolean("automatic_holidays", true))
+        mutableStateOf(prefs.safeBoolean("automatic_holidays", true))
     }
     var holidayYears by remember { mutableStateOf<List<HolidayYear>>(emptyList()) }
     var loadingHolidays by remember { mutableStateOf(false) }

@@ -106,6 +106,7 @@ internal object ConsentJournal {
     private const val FILE_NAME = "consent_journal.rayav"
     private const val KEY_ALIAS = "raya_consent_journal"
     private const val IV_BYTES = 12
+    private const val MAX_JOURNAL_BYTES = 1_048_576L
     private val lock = Any()
     @Volatile private var reconciledThisProcess = false
 
@@ -158,7 +159,10 @@ internal object ConsentJournal {
     }
 
     private fun readLocked(context: Context): ConsentJournalEntry? = runCatching {
-        val bytes = file(context).takeIf { it.isFile }?.readBytes() ?: return null
+        // Bounded read: a corrupt/restored oversized journal must not
+        // OOM (an Error runCatching cannot catch) at app start.
+        val bytes = file(context).takeIf { it.isFile && it.length() in 1..MAX_JOURNAL_BYTES }
+            ?.readBytes() ?: return null
         if (bytes.size <= IV_BYTES) return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(

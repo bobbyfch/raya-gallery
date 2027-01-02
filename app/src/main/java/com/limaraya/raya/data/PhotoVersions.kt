@@ -65,6 +65,9 @@ internal fun photoVersionFamily(
     return result.takeIf { it.size > 1 && it.any { row -> row.identity == current } }.orEmpty()
 }
 
+internal const val MAX_PHOTO_VERSION_EDGES = 512
+internal const val MAX_PHOTO_VERSION_JSON_CHARS = 1_000_000
+
 internal object PhotoVersions {
     private const val STORE = "raya_photo_versions_v1"
     private const val KEY = "links"
@@ -85,8 +88,11 @@ internal object PhotoVersions {
             if (source == copy) return
             synchronized(lock) {
                 val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-                val history = read(prefs.getString(KEY, null)).filterNot { it.copy == copy }
-                val updated = history + PhotoVersionEdge(source, copy, operation, ratio, format)
+                val history = read(storedLinks(prefs)).filterNot { it.copy == copy }
+                // Bounded history: this list is parsed on every Info
+                // open, so it must not grow for the life of the install.
+                val updated = (history + PhotoVersionEdge(source, copy, operation, ratio, format))
+                    .takeLast(MAX_PHOTO_VERSION_EDGES)
                 prefs.edit().putString(KEY, JSONArray().apply { updated.forEach { put(it.json()) } }.toString()).apply()
             }
         }
@@ -96,7 +102,7 @@ internal object PhotoVersions {
         if (item.isVideo || item.trashed) return@withContext emptyList()
         val current = identity(context, item.uri) ?: return@withContext emptyList()
         val history = synchronized(lock) {
-            read(context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(KEY, null))
+            read(storedLinks(context.getSharedPreferences(STORE, Context.MODE_PRIVATE)))
         }
         photoVersionFamily(current, history) { expected ->
             expected == current || identity(
@@ -126,9 +132,20 @@ internal object PhotoVersions {
         }
     }.getOrNull()
 
-    private fun read(value: String?): List<PhotoVersionEdge> {
-        val array = value?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return emptyList()
-        return (0 until array.length()).mapNotNull { index ->
+    /**
+     * A restored/downgraded prefs file can hold another type under KEY;
+     * getString then throws ClassCastException. That once reached the
+     * Info sheet's LaunchedEffect unguarded and crashed every photo's
+     * Info. Wrong type reads as no history.
+     */
+    private fun storedLinks(prefs: android.content.SharedPreferences): String? =
+        runCatching { prefs.getString(KEY, null) }.getOrNull()
+
+    internal fun read(value: String?): List<PhotoVersionEdge> {
+        if (value == null || value.length > MAX_PHOTO_VERSION_JSON_CHARS) return emptyList()
+        val array = runCatching { JSONArray(value) }.getOrNull() ?: return emptyList()
+        val start = (array.length() - MAX_PHOTO_VERSION_EDGES).coerceAtLeast(0)
+        return (start until array.length()).mapNotNull { index ->
             runCatching {
                 val row = array.getJSONObject(index)
                 PhotoVersionEdge(

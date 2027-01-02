@@ -271,4 +271,30 @@ class AlbumCoverTest {
             resolveCover(legacy, listOf(identity(1), identity(2))) { it }?.mediaId,
         )
     }
+
+    @Test fun corruptLegacyLengthPrefixNeverCrashes() {
+        // Regression: "-5:x" once passed valid() and crashed
+        // effectiveUri() with a negative substring index on every
+        // surface that opened the album.
+        val negative = CoverChoice.legacy("-5:x")
+        assertFalse(negative.valid())
+        assertEquals("", negative.effectiveUri())
+        assertEquals("", CoverChoice.legacy("-1:content://media/1").effectiveUri())
+        assertEquals("", CoverChoice.legacy("999:x").effectiveUri())
+        assertEquals("", CoverChoice.legacy("tanpa-separator").effectiveUri())
+        assertEquals("", CoverChoice.legacy(":x").effectiveUri())
+        // Opaque pre-length-prefix keys stay valid (old backups).
+        assertTrue(CoverChoice.legacy("old-1").valid())
+        // Blank volume is a real shape: "0:" + uri.
+        assertEquals(
+            "content://media/7",
+            CoverChoice.legacy("0:content://media/7").effectiveUri(),
+        )
+        // Corrupt rows are dropped at decode, not at render.
+        assertNull(
+            decodeAlbumCovers(
+                """{"version":1,"covers":{"b:42":{"id":-1,"uri":"","revision":"","ref":"-5:x"}}}""",
+            ),
+        )
+    }
 }

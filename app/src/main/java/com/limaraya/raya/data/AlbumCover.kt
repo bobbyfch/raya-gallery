@@ -42,7 +42,7 @@ internal data class CoverChoice(
     fun valid(): Boolean {
         if (refKey.isBlank() || refKey.length > 512 || refKey.any(Char::isISOControl)) return false
         if (folder != null && collectionFolderKey(folder.volume, folder.relativePath) != folder) return false
-        if (isLegacy) return uri.isEmpty() && revision.isEmpty()
+        if (isLegacy) return uri.isEmpty() && revision.isEmpty() && legacyRefKeySafe(refKey)
         return uri.startsWith("content://media/") && uri.length <= 512 &&
             uri.none(Char::isISOControl) && addedSec > 0L &&
             revision.length <= 96 && revision.none(Char::isISOControl)
@@ -52,7 +52,7 @@ internal data class CoverChoice(
     fun effectiveUri(): String = uri.ifEmpty {
         val separator = refKey.indexOf(':')
         val volumeLength = refKey.substring(0, separator.coerceAtLeast(0)).toIntOrNull()
-        if (separator < 0 || volumeLength == null ||
+        if (separator < 0 || volumeLength == null || volumeLength < 0 ||
             separator + 1 + volumeLength > refKey.length) ""
         else refKey.substring(separator + 1 + volumeLength).takeIf {
             it.startsWith("content://")
@@ -222,6 +222,21 @@ internal fun setFolderCover(
 }
 
 internal const val MAX_ALBUM_COVERS = 2048
+
+/**
+ * Current legacy refKey is "<volumeLength>:<volume><content-uri>", but
+ * older backups carry opaque keys, so valid() stays permissive about
+ * shape. The one structurally dangerous form is a negative length
+ * prefix ("-5:x"): it once passed valid() and crashed effectiveUri()
+ * with a negative substring index on every surface that opened the
+ * album. Reject that at decode; effectiveUri() guards it again.
+ */
+internal fun legacyRefKeySafe(refKey: String): Boolean {
+    val separator = refKey.indexOf(':')
+    if (separator <= 0) return true
+    val volumeLength = refKey.substring(0, separator).toIntOrNull() ?: return true
+    return volumeLength >= 0
+}
 
 private fun validCoverOwner(owner: String): Boolean {
     if (owner.length > 1152 || owner.any(Char::isISOControl)) return false

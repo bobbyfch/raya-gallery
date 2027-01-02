@@ -1,5 +1,14 @@
 # Raya Gallery
 
+## v1.3.6 — Info tidak crash, audit stabilitas penuh
+
+- 🛡️ Opening Info can no longer crash on a damaged or crafted file: every metadata parse stage (AI source, privacy traces, provenance, software attribution) is isolated, so a bad header reads as "unknown source" instead of killing the sheet. One corrupt EXIF field no longer blanks the rest.
+- 🛡️ Photo-version history is bounded and wrong-typed restored data reads as empty, so Info stays fast and safe after years of edits or a restore.
+- 🛡️ Restored settings with wrong-typed values no longer crash Memories, Tools, Raya Days, or the inbox; each reads as its default.
+- 🛡️ A corrupt album-cover reference can no longer crash album surfaces, resuming automatic grouping cannot crash on a WorkManager hiccup, and restored navigation never duplicates Home.
+- 🛡️ Crash reports redact file URIs, mount paths, URL queries and secrets, and stay size-bounded; profile and consent-journal reads are capped.
+- 🧪 First executed-interaction tests (dialog confirm/dismiss, rapid clicks) plus seeded fuzz regression for metadata parsing and process-death route restore. Interaction coverage is tracked honestly in docs/INTERACTION-COVERAGE.md, including what is still Not Tested on a real device.
+
 ## v1.3.5 — Ikon malam utuh, audit crash total
 
 - 🌼 Night-mode launcher flower no longer crops: the dark variants now sit inside the adaptive-icon safe zone like the light ones, and the icon gate checks all 101 launcher foregrounds, not just six.

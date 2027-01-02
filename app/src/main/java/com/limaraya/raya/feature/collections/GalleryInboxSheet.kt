@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.collections
 
+import com.limaraya.raya.data.safeStringSet
+
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +78,7 @@ internal fun markInboxItemsReviewed(context: Context, items: List<MediaItem>) {
     val prefs = context.applicationContext.getSharedPreferences(INBOX_PREFS, Context.MODE_PRIVATE)
     val keys = items.map { inboxReviewKey(it.key, it.dateAddedSec, it.sizeBytes) }
     synchronized(reviewLock) {
-        val updated = trimInboxReviewed(prefs.getStringSet(REVIEWED, emptySet()).orEmpty(), keys)
+        val updated = trimInboxReviewed(prefs.safeStringSet(REVIEWED), keys)
         prefs.edit().putStringSet(REVIEWED, updated).apply()
     }
 }
@@ -95,7 +97,7 @@ fun GalleryInboxSheet(
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { context.getSharedPreferences(INBOX_PREFS, Context.MODE_PRIVATE) }
     val initialReviewed by produceState<Set<String>?>(null, preferences) {
-        value = withContext(Dispatchers.IO) { preferences.getStringSet(REVIEWED, emptySet()).orEmpty().toSet() }
+        value = withContext(Dispatchers.IO) { preferences.safeStringSet(REVIEWED) }
     }
     var localReviewed by remember { mutableStateOf<Set<String>?>(null) }
     val reviewed = localReviewed ?: initialReviewed
@@ -131,7 +133,7 @@ fun GalleryInboxSheet(
         val relevant = keys.intersect(shown.mapTo(HashSet()) { it.reviewKey })
         if (relevant.isEmpty()) return
         synchronized(reviewLock) {
-            val previous = preferences.getStringSet(REVIEWED, emptySet()).orEmpty().toSet()
+            val previous = preferences.safeStringSet(REVIEWED)
             val delta = applyInboxReview(previous, relevant)
             lastReview = delta.takeIf { it.added.isNotEmpty() }
             preferences.edit().putStringSet(REVIEWED, delta.updated).apply()
@@ -143,7 +145,7 @@ fun GalleryInboxSheet(
         val delta = lastReview ?: return
         val keys = delta.added
         synchronized(reviewLock) {
-            val updated = undoInboxReview(preferences.getStringSet(REVIEWED, emptySet()).orEmpty().toSet(), delta)
+            val updated = undoInboxReview(preferences.safeStringSet(REVIEWED), delta)
             preferences.edit().putStringSet(REVIEWED, updated).apply()
             localReviewed = updated
         }

@@ -14,6 +14,11 @@ Kelas yang dijaga (semua pernah jadi temuan nyata):
 - return subList: AbstractList$SubList tidak Serializable; bila
   hasilnya masuk rememberSaveable, crash saat onSaveInstanceState
   (buka foto -> tekan Home). Bungkus ArrayList(...).
+- getStringSet mentah di luar SafePrefs: nilai restore bertipe salah
+  melempar ClassCastException; layar yang membacanya di komposisi
+  crash tiap dibuka. Pakai safeStringSet.
+- parse metadata Info tanpa isolasi tahap: readMediaInfo wajib lewat
+  parseStage agar header rusak tidak meng-crash sheet Info.
 """
 import re, pathlib, sys
 root = pathlib.Path('app/src/main/java')
@@ -36,6 +41,15 @@ for f in root.rglob('*.kt'):
         errors.append(f'{f}: entries[read{m.group(1)}] tanpa cek batas ordinal')
     if re.search(r'return (?![^\n]*ArrayList\()[^\n]*\.subList\(', s):
         errors.append(f'{f}: return subList tidak Serializable (crash saveable state)')
+    if f.name != 'SafePrefs.kt' and '.getStringSet(' in s:
+        errors.append(f'{f}: getStringSet mentah, pakai safeStringSet (crash tipe restore)')
+    if f.name == 'ExifTrace.kt':
+        for stage in ('detectAiSource(header)', 'scanHeader(header',
+                      'describeAiProvenance(', 'mediaSoftwareAttribution('):
+            for m in re.finditer(re.escape(stage), s):
+                window = s[max(0, m.start() - 200):m.start()]
+                if 'parseStage' not in window and 'fun ' not in window[-40:]:
+                    errors.append(f'{f}: {stage} tanpa parseStage (crash Info header rusak)')
 if errors:
     print('FAIL audit crash:'); [print('-', e) for e in errors]; sys.exit(1)
 print('PASS: audit crash bersih')

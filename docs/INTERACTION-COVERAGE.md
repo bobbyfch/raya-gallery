@@ -1,0 +1,46 @@
+# Interaction coverage matrix
+
+Status jujur per 2 Jan 2027 (audit stabilitas v1.3.6). Basis inventaris:
+320 file Kotlin main, ±898 call-site `onClick`, 72 definisi
+dialog/sheet/menu/picker, 14 route, 5 tab Home. Angka call-site bukan
+elemen runtime (loop melipatgandakan elemen nyata).
+
+Kolom status:
+
+- **Pass (logic)** — perilaku logika diuji unit JVM, wiring UI belum dieksekusi test.
+- **Pass (interaction)** — elemen benar-benar diklik/dijalankan test (Robolectric JVM).
+- **Not Tested** — belum ada eksekusi test; hanya audit statis / vonis device Bobby.
+- Tidak ada baris **Fail** terbuka saat dokumen ini ditulis; crash yang
+  ditemukan audit sudah diperbaiki + regression test (lihat CHANGELOG v1.3.6).
+
+| Area | Elemen interaktif | Entry point | Expected | Normal | Edge | Test | Status |
+|---|---|---|---|---|---|---|---|
+| Root/navigasi | 14 route, back, pop-to, restore process-death | MainActivity, GalleryNavigation | Home root sekali, transient dibuang, Viewer teratas | RouteRestoreTest | seeded random 2.000 stack korup | `RouteRestoreTest` | Pass (logic) |
+| Welcome/izin/app-lock | izin media penuh/terbatas/tolak, PIN/biometrik | first launch, Settings | tanpa izin tidak crash, lockout PIN | WelcomeGate/MediaAccess/PinLockout tests | prefs tipe salah (verifyPin guarded) | data tests | Pass (logic); dialog izin sistem Not Tested |
+| Dock/tab/drawer/rail | 5 tab, drawer 7 tujuan, swipe tab, selection bar 19 aksi | Home | tab morph ke seleksi, maks 4 aksi primer + overflow | ChromeLogic/GestureLogic tests | rapid tap tab | ui/components tests | Pass (logic); klik nyata Not Tested |
+| Grid media | tap, long-press, drag-select, pinch kolom, fast-scroll | Momen/Album/Search | buka viewer, seleksi, kolom berubah | GridHold/FluidGesture tests | library kosong/besar | ui/components tests | Pass (logic); gesture sentuh Not Tested |
+| Timeline/Momen | filter, sort/group, jump-to-date, stack | tab Momen | grup tanggal benar | TimelineGrouping/MomentDateIndex | tanggal ekstrem | data tests | Pass (logic) |
+| Search | query, filter chip, riwayat, simpan album pintar | tab Cari | hasil + riwayat | SearchQueryTest (19) | query kosong/aneh | data tests | Pass (logic); text input Not Tested |
+| Albums | buat/semat/sembunyi/sort/sampul/hapus, cover choice | tab Album | sampul pilihan hanya anggota valid | AlbumCoverTest + regresi length-prefix negatif | refKey korup `-5:x` | data tests | Pass (logic) |
+| Collections/Kamu | rak, buat/gabung/hapus, batch tag, backup terenkripsi, pairing | tab Kamu | koleksi referensi, backup utuh | Collection* tests | backup rusak/tamper | data tests | Pass (logic); pairing 2 HP Not Tested |
+| Tools | kompres, redact, long-screenshot, batch rename/tone, reorganize | tab Alat | hasil berkas benar, gagal jujur | Batch*/LongScreenshot tests | input raksasa (cap memori) | data tests | Pass (logic); crash Tools v1.3.3 root belum terbukti, butuh stack trace device |
+| Viewer | pager, pinch, double-tap, video seek/PiP, overflow | grid, VIEW intent | chrome toggle, video jalan | GestureLogic/ViewerReconcile | file hilang/0 byte | feature tests | Pass (logic); gesture/PiP device Not Tested |
+| **Info sheet** | Info (5 entry), menu file, rename/pindah/arsip/sampah, story edit, related, versions, voice story, widget/wallpaper | viewer | metadata tampil, gagal baca = "tidak terbaca", bukan crash | MediaInfoUiTest | header adversarial, EXIF Infinity/NaN, prefs versi foto tipe salah, history raksasa | `InfoCrashRegressionTest` (fuzz seeded + korpus) | Pass (logic); render sheet penuh Not Tested |
+| Editor | 5 tab, slider, kurva, crop, undo/redo, LUT, export | viewer, quick destination | save copy, sumber utuh | 82 feature tests | crop tepi tipis (regresi lama) | feature tests | Pass (logic); drag sentuh Not Tested |
+| Memories/Slideshow/Collage | periode, sembunyi grup, slideshow, kolase, maker | drawer, seleksi | grup benar, slideshow jalan | 35 feature tests; prefs tipe salah kini safe* | hidden_groups tipe salah | feature/data tests | Pass (logic) |
+| Cleanup | 4 tab, indeks pause/resume, threshold | drawer/tools | duplikat/buram terdeteksi | CleanupTrashBatch/SmartInsights | indeks di tengah jalan | data tests | Pass (logic) |
+| Vault | PIN/biometrik, tambah/keluar, ekspor/impor `.rayavault` | drawer | terkunci sesudah restore, PIN salah lockout | Vault*/PinLockout tests | prefs PIN tipe salah | data tests | Pass (logic); biometrik device Not Tested |
+| Settings | tema/ikon/font/bahasa/privasi/updater/about/crash report | drawer | tersimpan, ikon tidak membunuh proses | Appearance/Updater tests; CrashReportTest redaksi | restore tipe salah | data tests | Pass (logic); ganti ikon launcher device = vonis Bobby |
+| Share/consent/picker | share aman vs asli, trash/delete consent, document/photo picker | seleksi, viewer | consent terima/tolak/batal aman | ConsentFlow/PickerQueue tests | picker batal | ui tests | Pass (logic); IntentSender sistem Not Tested |
+| Widget/shortcut/notifikasi | widget foto, quick widget, notifikasi Stop/Lanjutkan | launcher, notifikasi | buka tujuan benar, resume tidak crash | PhotoWidgetRules/QuickDestination; resume WorkManager kini guarded | WorkManager init gagal | data tests | Pass (logic); launcher nyata Not Tested |
+| Dialog/sheet generik | confirm/dismiss, rapid click | semua layar | wiring benar, tutup sekali | InteractionSmokeTest (Robolectric performClick) | 20 klik cepat | ui test | **Pass (interaction)** |
+| Deep link/intent masuk | VIEW/SEND/SEND_MULTIPLE, OPEN_TAB | app lain, widget | buka viewer/editor tanpa akses luas | IncomingMediaPolicyTest | URI tanpa izin | data tests | Pass (logic); intent nyata Not Tested |
+| Release runtime smoke | install + launch APK release (R8) | CI/release | proses hidup, tanpa FATAL | — | — | gallery-benchmark (manual, emulator) | **Not Tested** per rilis; CI hanya assemble + unit + lint + Roborazzi |
+| Device fisik (POCO F6) | semua journey kritis | tangan Bobby | rasa, frame, glass, ikon | — | — | — | **Not Tested** oleh agent; vonis Bobby |
+
+## Aturan memelihara matriks ini
+
+1. Elemen interaktif baru wajib masuk baris area-nya di gelombang yang sama.
+2. Status hanya naik bila test benar-benar dijalankan; build hijau bukan bukti interaksi.
+3. Crash yang pernah terjadi tetap punya regression test dan disebut di baris areanya.
+4. Baris Not Tested tidak boleh dihapus untuk terlihat hijau; ia turun hanya oleh bukti.

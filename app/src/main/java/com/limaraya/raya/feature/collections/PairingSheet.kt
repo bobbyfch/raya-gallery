@@ -9,9 +9,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -349,13 +347,11 @@ internal fun PairingSheet(
                 ) {
                     if (!askedLocalNetwork && Build.VERSION.SDK_INT >= 37) {
                         askedLocalNetwork = requestLocalNetwork()
-                        if (!askedLocalNetwork) context.startActivity(Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null)))
+                        if (!askedLocalNetwork) {
+                            com.limaraya.raya.ui.components.openAppSettings(context)
+                        }
                     } else {
-                        context.startActivity(Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null)))
+                        com.limaraya.raya.ui.components.openAppSettings(context)
                     }
                 }
             }

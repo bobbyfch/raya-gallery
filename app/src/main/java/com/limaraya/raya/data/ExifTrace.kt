@@ -43,6 +43,23 @@ internal data class MediaInfo(
  * di header file. Ini bukan validasi C2PA penuh dan tidak membaca watermark
  * visual — batas itu disampaikan apa adanya di UI.
  */
+/**
+ * One untrusted-bytes parse stage. Failure means that stage's clue is
+ * unavailable (the sheet already renders that honestly as unknown /
+ * unreadable); it never means the whole Info sheet dies. Cancellation
+ * is not a parse failure and always propagates.
+ */
+internal inline fun <T> parseStage(block: () -> T): T? = try {
+    block()
+} catch (cancel: CancellationException) {
+    throw cancel
+} catch (_: Exception) {
+    null
+} catch (_: StackOverflowError) {
+    // Regex/container parsers over crafted headers can recurse on ICU.
+    null
+}
+
 internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
     withContext(Dispatchers.IO) {
         val traces = LinkedHashMap<String, Trace>()
@@ -58,9 +75,17 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         }.getOrNull()
         var aiDetection: AiDetection? = null
         if (header != null) {
-            val headerDetection = detectAiSource(header)
-            aiDetection = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
-            scanHeader(header, aiDetection = headerDetection).forEach { traces[it.label] = it }
+            // Header bytes are untrusted input. Each parse stage is
+            // isolated so a pathological metadata block (regex blowup on
+            // Android ICU, malformed container) degrades to "unknown
+            // source" in the Info sheet instead of crashing it. This
+            // tail previously ran unguarded in a LaunchedEffect.
+            val headerDetection = parseStage { detectAiSource(header) }
+            aiDetection = parseStage {
+                thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
+            }
+            parseStage { scanHeader(header, aiDetection = headerDetection) }
+                ?.forEach { traces[it.label] = it }
         }
 
         // 2) EXIF terstruktur (foto saja).
@@ -68,8 +93,8 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
             runCatching {
                 run {
                     val exif = ExifInterface(java.io.ByteArrayInputStream(header))
-                    val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()
-                    val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()
+                    val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.take(80)
+                    val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.take(80)
                     val camera = listOfNotNull(make, model).distinct()
                         .joinToString(" ").ifBlank { null }
                     val latLong = exif.latLong
@@ -88,21 +113,26 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
                             Trace("Info perangkat", "Merek/model kamera ada di EXIF"),
                         )
                     }
-                    val software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()?.ifBlank { null }
+                    val software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()
+                        ?.take(120)?.ifBlank { null }
                     info = MediaInfo(
                         camera = camera,
                         lens = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()
-                            ?.ifBlank { null },
+                            ?.take(120)?.ifBlank { null },
                         iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
-                            ?.trim()?.ifBlank { null }?.let { "ISO $it" },
+                            ?.trim()?.take(16)?.ifBlank { null }?.let { "ISO $it" },
                         aperture = exif.getAttribute(ExifInterface.TAG_F_NUMBER)
                             ?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
                             ?.let { "f/${trimNumber(it)}" },
                         shutter = exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)
-                            ?.toDoubleOrNull()?.let { formatShutter(it) },
+                            ?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+                            ?.let { formatShutter(it) }?.ifBlank { null },
                         focal = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)
-                            ?.let { parseRational(it) }?.let { "${trimNumber(it)} mm" },
-                        takenAt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                            ?.let { parseRational(it) }
+                            ?.takeIf { it.isFinite() && it > 0 }
+                            ?.let { "${trimNumber(it)} mm" },
+                        takenAt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                            ?.trim()?.take(32)?.ifBlank { null },
                         software = software,
                         editAttribution = describeEditAttribution(
                             software, runCatching { exif.getAttributeBytes(ExifInterface.TAG_XMP) }.getOrNull(),
@@ -112,9 +142,11 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
                 }
             }
         }
-        val legacy = aiDetection ?: detectAiSourceFromFileName(item.name)
+        val legacy = aiDetection ?: parseStage { detectAiSourceFromFileName(item.name) }
         val mediaTail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
-        val provenance = describeAiProvenance(listOfNotNull(header, mediaTail), legacy, info.software)
+        val provenance = parseStage {
+            describeAiProvenance(listOfNotNull(header, mediaTail), legacy, info.software)
+        }
         if (header != null && header.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             cacheBadgeObservation(item, BadgeFlags(ai = thumbnailAiDetection(aiDetection, item.name) != null))
@@ -127,7 +159,9 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
             aiField = aiDetection?.field,
             traces = traces.values.toList(),
             aiProvenance = provenance,
-            editAttribution = mediaSoftwareAttribution(info.editAttribution, listOfNotNull(header, mediaTail), item.isVideo),
+            editAttribution = parseStage {
+                mediaSoftwareAttribution(info.editAttribution, listOfNotNull(header, mediaTail), item.isVideo)
+            } ?: info.editAttribution,
             sourceHeaderReadable = header != null && header.isNotEmpty(),
         )
     }
@@ -141,13 +175,15 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
         catch (_: Exception) { null })
         ?.takeIf { it.isNotEmpty() } ?: return@runInterruptible null
         val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
-        val headerDetection = detectAiSource(header)
+        val headerDetection = parseStage { detectAiSource(header) }
         val legacy = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
         val software = if (item.isVideo) null else runCatching {
             ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
         }.getOrNull()
         if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
-        val group = describeAiProvenance(listOfNotNull(header, tail), legacy, software)?.let(::aiCollectionGroup)
+        val group = parseStage {
+            describeAiProvenance(listOfNotNull(header, tail), legacy, software)
+        }?.let(::aiCollectionGroup)
         if (Thread.currentThread().isInterrupted) throw CancellationException("Scan cancelled")
         cacheBadgeObservation(item, BadgeFlags(ai = group != null ||
             thumbnailAiDetection(headerDetection, item.name) != null))
@@ -227,7 +263,12 @@ suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
 
         // Low-confidence hints also receive the neutral AI badge. No GPS
         // marker or EXIF parse is needed on the settled thumbnail viewport.
-        BadgeFlags(ai = thumbnailAiDetection(detectAiSource(header), item.name) != null)
+        // A parse failure is a failed read, not a negative finding:
+        // return null so it is never cached as "not AI". A null
+        // detection from a successful parse is a real negative.
+        val parsed = parseStage { Result.success(detectAiSource(header)) }
+            ?: return@runInterruptible null
+        BadgeFlags(ai = thumbnailAiDetection(parsed.getOrNull(), item.name) != null)
     } ?: return knownBadgeFlags(key)
     // Failed reads are never cached as negative findings.
     currentCoroutineContext().ensureActive()
@@ -247,7 +288,13 @@ suspend fun scanUriTraces(context: Context, uri: Uri): List<Trace> =
         if (header == null || header.isEmpty()) {
             return@withContext listOf(Trace("Verification unavailable", "Output header could not be read"))
         }
-        scanHeader(header).forEach { traces[it.label] = it }
+        val scanned = parseStage { scanHeader(header) }
+        if (scanned == null) {
+            traces["Verification unavailable"] =
+                Trace("Verification unavailable", "Output header could not be checked")
+        } else {
+            scanned.forEach { traces[it.label] = it }
+        }
         runCatching {
             val exif = ExifInterface(java.io.ByteArrayInputStream(header))
             if (exif.latLong != null) {
@@ -356,23 +403,28 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     return if (total == max) buffer else buffer.copyOf(total)
 }
 
-private fun trimNumber(value: Double): String =
-    if (value == value.roundToInt().toDouble()) value.roundToInt().toString()
-    else String.format(Locale.US, "%.1f", value)
+internal fun trimNumber(value: Double): String = when {
+    !value.isFinite() -> ""
+    value == value.roundToInt().toDouble() -> value.roundToInt().toString()
+    else -> String.format(Locale.US, "%.1f", value)
+}
 
-private fun formatShutter(seconds: Double): String = when {
-    seconds <= 0 -> ""
+internal fun formatShutter(seconds: Double): String = when {
+    !seconds.isFinite() || seconds <= 0 -> ""
     seconds >= 1 -> "${trimNumber(seconds)} dtk"
     else -> "1/${(1 / seconds).roundToInt()} dtk"
 }
 
-private fun parseRational(raw: String): Double? {
+internal fun parseRational(raw: String): Double? {
     val parts = raw.trim().split("/")
-    return if (parts.size == 2) {
+    val value = if (parts.size == 2) {
         val num = parts[0].toDoubleOrNull() ?: return null
         val den = parts[1].toDoubleOrNull() ?: return null
-        if (den == 0.0) null else num / den
+        if (den == 0.0) return null else num / den
     } else {
-        raw.toDoubleOrNull()
+        raw.toDoubleOrNull() ?: return null
     }
+    // "Infinity"/"NaN" EXIF text parses as a Double; one bad field must
+    // drop only itself, not throw and blank the whole EXIF block.
+    return value.takeIf { it.isFinite() }
 }

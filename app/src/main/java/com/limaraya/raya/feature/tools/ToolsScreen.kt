@@ -1,4 +1,10 @@
 package com.limaraya.raya.feature.tools
+
+import com.limaraya.raya.data.safeInt
+
+import com.limaraya.raya.data.safeString
+
+import com.limaraya.raya.data.safeStringSet
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.TextButton
 import com.limaraya.raya.ui.components.NativeIconAction
@@ -153,14 +159,14 @@ fun ToolsScreen(
 
     val context = LocalContext.current.applicationContext
     val toolsPrefs = remember(context) { context.getSharedPreferences("raya_tools_layout", 0) }
-    var pinned by remember { mutableStateOf(toolsPrefs.getStringSet("pins", emptySet()).orEmpty().toSet()) }
+    var pinned by remember { mutableStateOf(toolsPrefs.safeStringSet("pins")) }
     var customOrder by remember {
-        mutableStateOf(decodeToolOrder(toolsPrefs.getString("order", null)))
+        mutableStateOf(decodeToolOrder(toolsPrefs.safeString("order")))
     }
-    var sort by remember { mutableStateOf(ToolSort.entries.firstOrNull { it.name == toolsPrefs.getString("sort", null) } ?: ToolSort.Category) }
+    var sort by remember { mutableStateOf(ToolSort.entries.firstOrNull { it.name == toolsPrefs.safeString("sort") } ?: ToolSort.Category) }
     var sortMenu by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf<ToolEntry?>(null) }
-    var useCounts by remember { mutableStateOf(ToolEntry.entries.associateWith { toolsPrefs.getInt("use_${it.name}", 0) }) }
+    var useCounts by remember { mutableStateOf(ToolEntry.entries.associateWith { toolsPrefs.safeInt("use_${it.name}", 0) }) }
     val entries = remember(hasCopiedTone, pinned, customOrder, sort, useCounts, prefs.settings.language) {
         visibleTools(hasCopiedTone, pinned, customOrder, sort, useCounts)
     }

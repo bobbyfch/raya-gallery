@@ -224,9 +224,15 @@ internal object AutoCollections {
      * agar nilai saklar yang baru disimpan sempat terbaca worker.
      */
     fun resume(context: Context, only: AutoScanPhase? = null, initialDelaySeconds: Long = 0) {
-        setPaused(context, false)
-        dismissPausedNotification(context)
-        enqueueInternal(context, only, initialDelaySeconds, explicit = true, restartQueued = true)
+        // Same contract as enqueue()/cancel(): a WorkManager init failure
+        // after an update must not crash the notification receiver or the
+        // settings toggle that asked to resume. The paused flag is still
+        // cleared first, so the next passive trigger retries the enqueue.
+        runCatching {
+            setPaused(context, false)
+            dismissPausedNotification(context)
+            enqueueInternal(context, only, initialDelaySeconds, explicit = true, restartQueued = true)
+        }
         schedulePeriodic(context)
     }
 

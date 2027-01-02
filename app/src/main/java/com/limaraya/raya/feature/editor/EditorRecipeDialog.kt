@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.editor
 
+import com.limaraya.raya.data.safeString
+
 import android.content.Context
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -61,7 +63,7 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
     val preferences = remember(context) { context.getSharedPreferences("raya_editor_recipes", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val initial by produceState<List<EditorRecipe>?>(null, preferences) {
-        value = withContext(Dispatchers.IO) { decodeEditorRecipes(preferences.getString(RECIPE_KEY, null)) }
+        value = withContext(Dispatchers.IO) { decodeEditorRecipes(preferences.safeString(RECIPE_KEY)) }
     }
     var loaded by remember { mutableStateOf<List<EditorRecipe>?>(null) }
     var label by rememberSaveable { mutableStateOf("") }

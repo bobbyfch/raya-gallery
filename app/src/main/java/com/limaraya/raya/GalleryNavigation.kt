@@ -215,7 +215,9 @@ internal fun restorableBackStack(saved: List<String>): List<Route> {
             it != Route.Collage && it != Route.Vault
     }
     val deduped = routes.distinct()
-    val withHome = if (deduped.firstOrNull() == Route.Home) deduped else listOf(Route.Home) + deduped
+    // Home is the root exactly once: a saved stack like [Search, Home]
+    // must not restore to [Home, Search, Home].
+    val withHome = listOf(Route.Home) + deduped.filter { it != Route.Home }
     // Viewer only makes sense on top; anything above it was transient.
     val viewerIndex = withHome.indexOfLast { it == Route.Viewer }
     return if (viewerIndex >= 0) withHome.take(viewerIndex + 1) else withHome

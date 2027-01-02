@@ -25,4 +25,19 @@ class CrashReportTest {
         assertFalse(text.contains("rahasia.jpg"))
         assertFalse(text.contains("/storage/"))
     }
+
+    @Test fun redactionCoversFileUrisMountsQueriesAndSecrets() {
+        val raw = "file:///storage/emulated/0/DCIM/a.jpg " +
+            "/mnt/media_rw/1234-ABCD/b.jpg " +
+            "https://example.com/update?token=abc123&v=2 " +
+            "Authorization: Bearer xyz789 password=hunter2 api_key: k-123"
+        val redacted = redactCrashText(raw)
+        assertFalse(redacted.contains("a.jpg"))
+        assertFalse(redacted.contains("b.jpg"))
+        assertFalse(redacted.contains("abc123"))
+        assertFalse(redacted.contains("xyz789"))
+        assertFalse(redacted.contains("hunter2"))
+        assertFalse(redacted.contains("k-123"))
+        assertTrue(redacted.contains("https://example.com/update?<redacted>"))
+    }
 }

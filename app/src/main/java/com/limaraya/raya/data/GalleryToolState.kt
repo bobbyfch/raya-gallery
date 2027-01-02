@@ -37,11 +37,10 @@ internal fun mediaVolumeVersions(context: Context, volumes: Iterable<String>): M
     volumes.toSet().filter { it.isNotBlank() }.mapNotNull { volume ->
         val version = try {
             MediaStore.getVersion(context, volume).takeIf(String::isNotBlank)
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+            // OEM providers throw beyond the documented three types when
+            // a volume vanishes mid-call; callers run in LaunchedEffect
+            // (Info sheet voice story), so this boundary must be total.
             null
         }
         version?.let { volume to it }

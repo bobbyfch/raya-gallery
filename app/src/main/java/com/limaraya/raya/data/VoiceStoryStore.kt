@@ -62,7 +62,11 @@ internal object VoiceStoryStore {
     }
 
     suspend fun find(context: Context, source: VoiceStorySource): File? = withContext(worker) {
-        attachment(context, source)?.takeIf { it.isFile && it.length() in 1..VOICE_MAX_BYTES }
+        // Runs from the Info sheet's LaunchedEffect: an unavailable
+        // attachment store reads as "no attachment", never a crash.
+        runCatching {
+            attachment(context, source)?.takeIf { it.isFile && it.length() in 1..VOICE_MAX_BYTES }
+        }.getOrNull()
     }
 
     suspend fun remove(context: Context, source: VoiceStorySource): Boolean = withContext(worker) {

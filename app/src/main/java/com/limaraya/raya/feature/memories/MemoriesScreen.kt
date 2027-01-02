@@ -1,5 +1,9 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.data.safeBoolean
+
+import com.limaraya.raya.data.safeStringSet
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,10 +137,10 @@ fun MemoriesScreen(
     // Small local preference only: group kind + date, not files or locations.
     val privacyPrefs = remember(context) { context.getSharedPreferences("raya_memories", 0) }
     var hiddenGroups by remember(privacyPrefs) {
-        mutableStateOf(privacyPrefs.getStringSet("hidden_groups", emptySet()).orEmpty().toSet())
+        mutableStateOf(privacyPrefs.safeStringSet("hidden_groups"))
     }
     var exclusionKeys by remember(privacyPrefs) {
-        mutableStateOf(privacyPrefs.getStringSet("memory_exclusions", emptySet()).orEmpty().toSet())
+        mutableStateOf(privacyPrefs.safeStringSet("memory_exclusions"))
     }
     var pendingExclusion by remember { mutableStateOf<PendingMemoryExclusion?>(null) }
     fun setExclusions(keys: Set<String>) {
@@ -144,7 +148,7 @@ fun MemoriesScreen(
         privacyPrefs.edit().putStringSet("memory_exclusions", keys).apply()
     }
     var includeScreenshots by remember(privacyPrefs) {
-        mutableStateOf(privacyPrefs.getBoolean("include_screenshots", false))
+        mutableStateOf(privacyPrefs.safeBoolean("include_screenshots", false))
     }
     fun setHidden(groups: Set<String>) {
         hiddenGroups = groups

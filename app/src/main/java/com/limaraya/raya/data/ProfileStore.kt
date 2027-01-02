@@ -21,6 +21,11 @@ internal class ProfileStore(context: Context) {
     private val avatarModeFile = File(dir, "avatar-mode.txt")
     val avatarFile = File(dir, "avatar.jpg")
 
+    // Profile text files hold a name or a slug. A corrupt/restored
+    // oversized file reads as absent instead of OOM-ing composition.
+    private fun File.readSmallText(): String =
+        if (isFile && length() in 1..4096) readText(Charsets.UTF_8) else ""
+
     companion object {
         /**
          * Avatar bawaan tepat lima member Limaraya, tiga mode
@@ -46,7 +51,7 @@ internal class ProfileStore(context: Context) {
     }
 
     fun loadName(): String = runCatching {
-        nameFile.readText(Charsets.UTF_8).trim().take(60)
+        nameFile.readSmallText().trim().take(60)
     }.getOrDefault("")
 
     fun saveName(name: String) {
@@ -81,7 +86,7 @@ internal class ProfileStore(context: Context) {
 
     /** Slug avatar bawaan terpilih; null bila foto sendiri yang dipakai. */
     fun loadBuiltinAvatar(): String? = runCatching {
-        normalizeBuiltinSlug(builtinFile.readText(Charsets.UTF_8).trim())
+        normalizeBuiltinSlug(builtinFile.readSmallText().trim())
     }.getOrNull()
 
     fun saveBuiltinAvatar(slug: String) {
@@ -97,7 +102,7 @@ internal class ProfileStore(context: Context) {
      * avatar + warna + ikon nyata, jadi tidak pernah basi.
      */
     fun loadPersonaSlug(): String? = runCatching {
-        personaFile.readText(Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+        personaFile.readSmallText().trim().takeIf { it.isNotEmpty() }
     }.getOrNull()
 
     fun savePersonaSlug(slug: String) {
@@ -106,7 +111,7 @@ internal class ProfileStore(context: Context) {
 
     /** Mode avatar lama; semua slug bermigrasi ke maskot member yang sama. */
     fun loadAvatarMode(): AvatarMode = runCatching {
-        AvatarMode.fromSlug(avatarModeFile.readText(Charsets.UTF_8).trim())
+        AvatarMode.fromSlug(avatarModeFile.readSmallText().trim())
     }.getOrDefault(AvatarMode.Orang)
 
     fun saveAvatarMode(mode: AvatarMode) {

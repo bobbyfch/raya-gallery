@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.collections
 
+import com.limaraya.raya.data.safeString
+
 import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.semantics.heading
@@ -153,7 +155,7 @@ fun SelectionTransferDialog(
     var creatingAlbum by rememberSaveable { mutableStateOf(false) }
     val thumbnailPx = with(LocalDensity.current) { 160.dp.roundToPx() }
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("raya_transfer", Context.MODE_PRIVATE) }
-    var recents by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split('\n').filter(String::isNotBlank)) }
+    var recents by remember { mutableStateOf(prefs.safeString("recent", "").orEmpty().split('\n').filter(String::isNotBlank)) }
     val sources = remember(items) { items.filterNot(MediaItem::trashed).distinctBy { it.volumeName to it.key } }
     var kind by rememberSaveable(originCollectionId, preferCollections) { mutableStateOf(if (originCollectionId == null && !preferCollections) DestinationKind.Folder else DestinationKind.Collection) }
     var query by rememberSaveable(kind) { mutableStateOf("") }

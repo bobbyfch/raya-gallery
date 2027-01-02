@@ -667,7 +667,7 @@ class PrefsStore(private val context: Context) {
         val current = runCatching { context.dataStore.data.first() }.getOrNull() ?: return
         if (current[Keys.migrated] == true) return
         val legacy = context.getSharedPreferences("raya", Context.MODE_PRIVATE)
-            .getStringSet("favorite_uris", emptySet()) ?: emptySet()
+            .safeStringSet("favorite_uris")
         context.dataStore.edit { p ->
             if (legacy.isNotEmpty() && p[Keys.favorites].isNullOrEmpty()) {
                 p[Keys.favorites] = legacy

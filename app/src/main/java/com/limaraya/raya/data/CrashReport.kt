@@ -19,6 +19,8 @@ import java.util.Locale
  */
 internal object CrashRecorder {
     private const val MAX_REPORTS = 5
+    private const val MAX_REPORT_CHARS = 262_144
+    private const val MAX_REPORT_BYTES = 1_048_576L
     private var installed = false
 
     fun install(context: Context) {
@@ -55,7 +57,7 @@ internal object CrashRecorder {
             threadName = thread.name,
             error = error,
         )
-        folder.resolve("crash-$stamp.txt").writeText(text)
+        folder.resolve("crash-$stamp.txt").writeText(text.take(MAX_REPORT_CHARS))
         prune(folder)
     }
 
@@ -68,7 +70,9 @@ internal object CrashRecorder {
     /** Laporan terbaru, atau null bila belum ada crash tercatat. */
     fun latest(context: Context): String? = runCatching {
         dir(context).listFiles { f -> f.name.startsWith("crash-") && f.name.endsWith(".txt") }
-            .orEmpty().maxByOrNull { it.name }?.readText()
+            .orEmpty().maxByOrNull { it.name }
+            ?.takeIf { it.length() in 1..MAX_REPORT_BYTES }
+            ?.readText()?.take(MAX_REPORT_CHARS)
     }.getOrNull()
 
     fun clear(context: Context) {
@@ -101,8 +105,19 @@ internal fun formatCrashReport(
 }
 
 private val contentUriRegex = Regex("""content://[^\s"')]+""")
-private val storagePathRegex = Regex("""/(?:storage|data|sdcard)/[^\s"')]+""")
+private val fileUriRegex = Regex("""file://[^\s"')]+""")
+private val storagePathRegex = Regex("""/(?:storage|data|sdcard|mnt)/[^\s"')]+""")
+// URL query strings and bearer-style secrets can ride in exception
+// messages (updater, pairing); the report is user-shareable, so strip
+// them before anything is written to disk.
+private val urlQueryRegex = Regex("""(https?://[^\s"')?]+)\?[^\s"')]+""")
+private val secretRegex = Regex(
+    """(?i)\b(token|api[_-]?key|password|secret|authorization)\b\s*[:=]\s*(?:bearer\s+)?[^\s"',;]+""",
+)
 
 internal fun redactCrashText(text: String): String = text
     .replace(contentUriRegex, "content://<redacted>")
+    .replace(fileUriRegex, "file://<redacted>")
     .replace(storagePathRegex, "<path>")
+    .replace(urlQueryRegex, "$1?<redacted>")
+    .replace(secretRegex, "$1=<redacted>")

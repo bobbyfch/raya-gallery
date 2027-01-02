@@ -178,7 +178,7 @@ internal suspend fun loadIndonesiaHolidays(
             .filter { it in 2000..(today.year + 1) }.distinct().sorted(),
         automatic = automatic,
         nowMs = nowMs,
-        readCache = { year -> prefs.getString("year_$year", null) },
+        readCache = { year -> prefs.safeString("year_$year") },
         writeCache = { year, raw -> prefs.edit().putString("year_$year", raw).apply() },
         fetcher = fetcher,
     )

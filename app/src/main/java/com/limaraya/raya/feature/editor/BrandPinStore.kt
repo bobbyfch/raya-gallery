@@ -1,11 +1,13 @@
 package com.limaraya.raya.feature.editor
 
+import com.limaraya.raya.data.safeStringSet
+
 import android.content.Context
 
 internal class BrandPinStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("editor_brand_shelf", Context.MODE_PRIVATE)
 
-    fun load(): Set<String> = prefs.getStringSet("pinned", null).orEmpty().map(::canonicalPresetFamily).intersect(presetBrowseFamilies.toSet())
+    fun load(): Set<String> = prefs.safeStringSet("pinned").map(::canonicalPresetFamily).intersect(presetBrowseFamilies.toSet())
 
     fun toggle(id: String): Set<String> {
         val existing = load()

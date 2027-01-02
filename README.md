@@ -33,7 +33,7 @@ Raya works offline on Android 11 and later. No account or ads.
 
 ## Development candidate
 
-**1.3.0** brings the fat kalav2 flower (centre hole, red logo dot) to the launcher and every in-app motif, real refractive liquid glass on the floating dock, Material You dynamic color beside the six kalav2 theme colors, and five soft plush Limaraya mascot avatars (about 32 KB total). [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
+**1.3.6** hardens the Info sheet and every restored-data boundary against crashes, on top of the release that brought the fat kalav2 flower (centre hole, red logo dot) to the launcher and every in-app motif, real refractive liquid glass on the floating dock, Material You dynamic color beside the six kalav2 theme colors, and five soft plush Limaraya mascot avatars (about 32 KB total). [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
 
 ## Install
 
