@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.roborazzi)
 }
 
 // The generated asset source is declared through AGP's Variant API so build
@@ -109,6 +110,11 @@ android {
     lint {
         checkReleaseBuilds = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     androidResources {
         ignoreAssetsPattern += "third_party_licenses.txt"
         ignoreAssetsPattern += "third_party_licenses.json"
@@ -183,6 +189,11 @@ dependencies {
     implementation("androidx.tracing:tracing-ktx:2.0.5")
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi-compose)
+    testImplementation(libs.robolectric)
     // Host-JVM implementation of Android's org.json API.
     testImplementation("org.json:json:20240303")
     // Instrumented tests only; nothing here enters the release runtime.

@@ -65,7 +65,7 @@ jobs:
           python3 scripts/test-apk-size-report.py
 
       - name: Compile, test and lint
-        run: bash scripts/ci-gradle.sh testDebugUnitTest lintDebug assembleDebugAndroidTest assembleRelease
+        run: bash scripts/ci-gradle.sh testDebugUnitTest verifyRoborazziDebug lintDebug assembleDebugAndroidTest assembleRelease
 
       - name: Collect resolved release runtime license evidence
         run: |
