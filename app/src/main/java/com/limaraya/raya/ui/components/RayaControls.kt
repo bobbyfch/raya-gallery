@@ -112,7 +112,7 @@ internal fun <T> RayaSegmented(
         Box(
             Modifier.fillMaxWidth().height(RayaControlGeometry.segmentedTrackHeight)
                 .clip(PillShape)
-                .background(colors.surfaceContainerHigh),
+                .rayaGlass(PillShape, clarity = 0.2f),
         )
         // Pill aktif meluncur spring, sama seperti dock bawah.
         val motion = LocalMotionMode.current
@@ -382,7 +382,7 @@ internal fun RayaSecondaryButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .background(colors.surfaceContainerHigh, PillShape)
+            .rayaGlass(PillShape, interactive = true)
             .padding(horizontal = Bloom.area),
         contentAlignment = Alignment.Center,
     ) {
@@ -423,7 +423,7 @@ internal fun RayaSearchPill(
     Row(
         modifier.fillMaxWidth().height(RayaControlGeometry.searchHeight)
             .clip(PillShape)
-            .background(colors.surfaceContainerHigh)
+            .rayaGlass(PillShape, clarity = 0.2f, interactive = true)
             .padding(start = Bloom.gutter, end = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
     ) {

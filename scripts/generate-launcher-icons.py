@@ -301,21 +301,27 @@ def emit():
     for v in VARIANTS:
         put(RES/"drawable"/f"{v.bg}.xml", HEADER+fill("M0,0H108V108H0Z",(12,5,96,108),v.background)+"</vector>\n")
         fg=v.name+"_foreground"
-        put(RES/"drawable"/f"{fg}.xml",foreground_xml(v))
+        # Enam ikon terpilih foreground-nya raster soft-depth hasil
+        # generate dari master bunga (drawable-nodpi/*.webp), bukan
+        # vektor manual; generator tidak menimpanya.
+        if v.alias not in CURATED:
+            put(RES/"drawable"/f"{fg}.xml",foreground_xml(v))
         put(RES/"mipmap-anydpi-v26"/f"{v.name}.xml",adaptive(fg,v.bg))
         night = night_art(v)
         if night is not None:
             # Android resolves these variants by system configuration; no
             # night-mode receiver, alias change, activity restart or polling.
             put(RES/"drawable-night"/f"{v.bg}.xml", HEADER+fill("M0,0H108V108H0Z",(12,5,96,108),night.background)+"</vector>\n")
-            put(RES/"drawable-night"/f"{fg}.xml", foreground_xml(night))
+            if v.alias not in CURATED:
+                put(RES/"drawable-night"/f"{fg}.xml", foreground_xml(night))
             # Explicit variants are unqualified resources and separate aliases.
             # They remain fixed regardless of launcher resource configuration.
             for mode, art in (("light", v), ("dark", night)):
                 name = v.name + "_fixed_" + mode
                 bg_fixed, fg_fixed = name + "_background", name + "_foreground"
                 put(RES/"drawable"/f"{bg_fixed}.xml", HEADER+fill("M0,0H108V108H0Z",(12,5,96,108),art.background)+"</vector>\n")
-                put(RES/"drawable"/f"{fg_fixed}.xml", foreground_xml(art))
+                if v.alias not in CURATED:
+                    put(RES/"drawable"/f"{fg_fixed}.xml", foreground_xml(art))
                 put(RES/"mipmap-anydpi-v26"/f"{name}.xml",adaptive(fg_fixed,bg_fixed))
     put(RES/"mipmap-anydpi-v26/ic_launcher_round.xml",adaptive(DEFAULT.name+"_foreground",DEFAULT.bg))
     pattern = path()

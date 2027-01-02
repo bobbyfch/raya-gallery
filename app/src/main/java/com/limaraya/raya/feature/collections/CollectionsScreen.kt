@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.rayaGlass
 import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.RayaCardCaption
@@ -1733,7 +1734,7 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
     Box(
         Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.step)
             .clip(RoundedCornerShape(50))
-            .background(colors.surfaceContainerHigh)
+            .rayaGlass(RoundedCornerShape(50), clarity = 0.2f)
             .padding(3.dp),
     ) {
         // Lebar item intrinsik dari teks terukur (tren segmented

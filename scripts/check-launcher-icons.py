@@ -75,12 +75,16 @@ class LauncherIconsTest(unittest.TestCase):
                 icon=ElementTree.parse(RES/'mipmap-anydpi-v26'/f"{row['resource']}.xml")
                 for kind in ('background','foreground','monochrome'):
                     ref=icon.find(kind).get(A+'drawable').split('/')[-1]
-                    self.assertTrue((RES/'drawable'/f'{ref}.xml').exists())
+                    self.assertTrue((RES/'drawable'/f'{ref}.xml').exists() or (RES/'drawable-nodpi'/f'{ref}.webp').exists())
+                if row['selectable']:
+                    # Raster soft-depth hasil generate, bukan vektor manual.
+                    self.assertTrue((RES/'drawable-nodpi'/f"{row['resource']}_foreground.webp").exists())
+                    continue
                 fg=ElementTree.parse(RES/'drawable'/f"{row['resource']}_foreground.xml")
                 paths=fg.findall('path')
-                self.assertEqual(len(paths),2 if row["default"] else 1)
+                self.assertEqual(len(paths),1)
                 d=[path.get(A+'pathData') for path in paths]
-                if row['default']: expected=d[0]
+                if expected is None: expected=d[0]
                 self.assertEqual(d[0],expected)
                 coords=[float(x) for path in d for x in re.findall(r'(?:M|A[^Z]*?)(\d+\.\d+),(\d+\.\d+)',path) for x in x]
                 self.assertGreaterEqual(min(coords),14)
@@ -101,6 +105,10 @@ class LauncherIconsTest(unittest.TestCase):
                 bg=v['backgroundResource']
                 paints=[]
                 for name in (fg,bg):
+                    if v['selectable'] and name==fg:
+                        expected.add(name+'.webp')
+                        self.assertTrue((night_dir/f'{name}.webp').exists())
+                        continue
                     expected.add(name+'.xml')
                     light=ElementTree.parse(RES/'drawable'/f'{name}.xml').getroot()
                     dark=ElementTree.parse(night_dir/f'{name}.xml').getroot()
@@ -111,12 +119,12 @@ class LauncherIconsTest(unittest.TestCase):
                 # keeps its petals and deepens only the field.
                 self.assertTrue(any(light!=dark for light,dark in paints))
                 bg_xml=ElementTree.parse(night_dir/f'{bg}.xml').getroot()
-                fg_xml=ElementTree.parse(night_dir/f'{fg}.xml').getroot()
                 self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
-                expected_paint=[('#'+v['night']['petals'][0][0], '#'+v['night']['petals'][-1][1])]
-                if v['id']=='Blue': expected_paint.append(('#E63A2E','#C6281E'))
-                self.assertEqual(paint(fg_xml),expected_paint)
-        self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
+                if not v['selectable']:
+                    fg_xml=ElementTree.parse(night_dir/f'{fg}.xml').getroot()
+                    expected_paint=[('#'+v['night']['petals'][0][0], '#'+v['night']['petals'][-1][1])]
+                    self.assertEqual(paint(fg_xml),expected_paint)
+        self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.*')},expected)
         self.assertEqual(len(expected),40)
         appearance={'Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09','MonoBlue','Gold','Sarah','Kirana','Aluna','Naya','Keira'}
         self.assertEqual({v['id'] for v in chosen},appearance)
@@ -138,6 +146,9 @@ class LauncherIconsTest(unittest.TestCase):
                 for layer,auto in [('foreground',v['resource']+'_foreground'),('background',v['backgroundResource'])]:
                     resource=name+'_'+layer
                     self.assertEqual(icon.find(layer).get(A+'drawable'),'@drawable/'+resource)
+                    if v['selectable'] and layer=='foreground':
+                        self.assertTrue((RES/'drawable-nodpi'/f'{resource}.webp').exists())
+                        continue
                     source=RES/('drawable' if mode=='Light' else 'drawable-night')/f'{auto}.xml'
                     self.assertEqual(source.read_bytes(),(RES/'drawable'/f'{resource}.xml').read_bytes())
                     self.assertFalse((RES/'drawable-night'/f'{resource}.xml').exists())

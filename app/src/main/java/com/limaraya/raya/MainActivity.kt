@@ -1788,9 +1788,11 @@ private fun RayaApp(
                         val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), maxHeight.value.toInt())
                         val galleryContentWidthDp = maxWidth.value.toInt() -
                             if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP else 0
-                        val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
+                        val bottomDockVisible = (!useRail || vmSelected.isNotEmpty()) &&
+                            drawerState.targetValue == DrawerValue.Closed
                         val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
                         val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&
+                            drawerState.targetValue == DrawerValue.Closed &&
                             vmSelected.isEmpty() && !prefs.settings.highContrast
                         Box(
                             Modifier
@@ -2026,7 +2028,7 @@ private fun RayaApp(
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                         )
-                        if (!hideTabNavigation && (!useRail || vmSelected.isNotEmpty())) RayaBottomBar(
+                        if (!hideTabNavigation && bottomDockVisible) RayaBottomBar(
                             tab = tab,
                             onTab = switchTab,
                             order = prefs.settings.bottomBarOrder,

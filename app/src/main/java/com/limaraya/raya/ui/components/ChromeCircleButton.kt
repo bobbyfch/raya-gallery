@@ -57,7 +57,10 @@ internal fun ChromeCircleButton(
                 .size(ChromeCircle.visual)
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(container)
+                .then(
+                    if (containerColor == null) Modifier.rayaGlass(CircleShape, interactive = true)
+                    else Modifier.background(container),
+                )
                 .border(0.5.dp, hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

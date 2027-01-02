@@ -1,5 +1,11 @@
 # Raya Gallery
 
+## v1.3.1 — Ikon lembut, kaca di mana-mana yang pantas
+
+- 🌼 Launcher icons are now generated soft-depth raster artwork from the kalav2 flower master, not hand-drawn vectors.
+- 🫧 Liquid glass spreads to the functional layer: title bar, chrome buttons, segmented and shelf tracks, search pill, secondary buttons.
+- 🗄️ The profile drawer now sits above the dock; the dock steps aside while it is open.
+
 ## v1.3.0 — Bunga baru, kaca asli
 
 - 🌼 The fat kalav2 flower with its centre hole and red logo dot replaces the old five-petal mark everywhere: launcher, splash, notification, loading and in-app motifs.

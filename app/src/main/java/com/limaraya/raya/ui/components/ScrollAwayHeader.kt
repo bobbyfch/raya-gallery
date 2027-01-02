@@ -312,6 +312,9 @@ internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
 @Composable
 internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
     val palette = MaterialTheme.colorScheme
+    if (!highContrast) {
+        return this.rayaGlass(androidx.compose.ui.graphics.RectangleShape, clarity = 0.2f)
+    }
     return drawWithCache {
         onDrawBehind {
             val chromeAlpha = if (highContrast) 1f else if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
