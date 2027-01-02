@@ -1,5 +1,9 @@
 # Raya Gallery
 
+## v1.3.4 — Audit crash
+
+- 🛡️ CI now audits hidden-crash classes: missing drawables and duplicate lazy-list keys fail the build.
+
 ## v1.3.3 — Panel Sumber AI
 
 - ✨ AI sources header is now one summary panel: big count, thin progress, one-word status. No more disclaimer paragraphs and stat chips.
