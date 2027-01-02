@@ -93,3 +93,35 @@ or distribution changes. CI baseline succeeded; actual device behavior was not e
 - Prior QA #33 editor-wide artifact had no crash entries, but did not reach
   Info on landscape; it does not establish a passing baseline. The new QA
   archives exact-build R8 mapping for future stack retrace.
+
+## Runtime follow-up — candidate 0d53bad
+
+- CI [53339320447](https://github.com/bobbyfch/raya-gallery/actions/runs/53339320447)
+  passed all required job steps. QA
+  [#36](https://github.com/bobbyfch/raya-gallery/actions/runs/53342562688)
+  used API 35 x86_64 release-equivalent APK, 100 disposable PNGs.
+- All three executed suites produced empty crash buffers and no app am_crash/am_anr
+  events; the previous hierarchy exception was not reproduced. Info and file options
+  were captured in all six editor layouts. Editor-phone completed 320dp, 390dp,
+  and dark 320dp journeys; editor-wide completed 1280dp tablet. The 200% font
+  Info repeat Back still left the sheet visible; landscape drawer failed to expose
+  Settings. nav-phone failed opening Appearance at 320dp. nav-wide did not run:
+  sdkmanager's system-image ZIP was invalid. No assertion of complete runtime QA.
+- Actual #35 and #36 screenshots show Home header and shelf drawn in front of
+  native modal drawer/Settings. Published liquidglass-android 2.0.0 source
+  GlassOverlay paints all registered controls above the root content; it does not
+  apply the Native drawer's z-order or NavDisplay's route stacking. The next
+  candidate restricts the shared overlay to the active, unobscured route.
+  The drawer checks actual measured width and offset as well as closed/target
+  state, preserving partial-drag behavior, with derived boolean state. Obscured
+  controls use the existing in-place material; real glass remains in unobscured
+  controls. Modal Info's cross-window guard remains intact.
+- The harness now waits for confirmed popup/sheet dismissal before the next Back,
+  checks every repeated close, and tests explicit Close separately. This addresses
+  possible animation/input timing without labeling a still-open sheet as passing.
+  A dedicated non-verbal semantics ID identifies the actual drawer viewport even
+  when a full-width drawer has no scrim; capture drawer before selecting an action.
+  If any wait fails, preserve evidence rather than retrying clicks blindly.
+- #36 failed nav phone benchmark: five cold am-start samples p50 2447 ms,
+  p95/p99 5317 ms, 71/74 gfxinfo frames marked janky in software emulator.
+  No real-device, clean before/after performance or battery claim.

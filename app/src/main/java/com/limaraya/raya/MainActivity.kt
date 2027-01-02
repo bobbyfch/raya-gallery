@@ -65,6 +65,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import com.limaraya.raya.ui.components.LocalRayaGlassUnoccluded
+import com.limaraya.raya.ui.components.drawerOccludesGlass
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -1729,6 +1734,17 @@ private fun RayaApp(
                     val vmSelected by vm.selected.collectAsState()
                     val toolsBusy by vm.copyJobsBusy.collectAsState()
                     val drawerState = rememberDrawerState(DrawerValue.Closed)
+                    var drawerWidthPx by remember { mutableIntStateOf(0) }
+                    // A partial edge drag also obscures content even when both
+                    // semantic drawer values still say Closed. Observe only the
+                    // boolean boundary, not one recomposition per animation frame.
+                    val drawerObscuresHome by remember(drawerState) {
+                        derivedStateOf {
+                            drawerOccludesGlass(drawerWidthPx, drawerState.currentOffset,
+                                drawerState.currentValue == DrawerValue.Closed,
+                                drawerState.targetValue == DrawerValue.Closed)
+                        }
+                    }
                     val drawerScope = rememberCoroutineScope()
                     val openProfileDrawer: () -> Unit = {
                         drawerScope.launch { drawerState.open() }
@@ -1779,7 +1795,7 @@ private fun RayaApp(
                             (tab != RayaTab.Collections || collectionRootVisible),
                         drawerContent = {
                             ModalDrawerSheet(
-                                Modifier.widthIn(max = 320.dp),
+                                Modifier.widthIn(max = 320.dp).onSizeChanged { drawerWidthPx = it.width },
                                 drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(
                                     topEnd = Bloom.sheetRadius, bottomEnd = Bloom.sheetRadius),
                             ) {
@@ -1804,6 +1820,7 @@ private fun RayaApp(
                             }
                         },
                     ) {
+                    CompositionLocalProvider(LocalRayaGlassUnoccluded provides !drawerObscuresHome) {
                     BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
@@ -1817,7 +1834,7 @@ private fun RayaApp(
                             drawerState.targetValue == DrawerValue.Closed
                         val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
                         val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&
-                            drawerState.targetValue == DrawerValue.Closed &&
+                            !drawerObscuresHome &&
                             vmSelected.isEmpty() && !prefs.settings.highContrast
                         Box(
                             Modifier
@@ -2068,6 +2085,7 @@ private fun RayaApp(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )
+                    }
                     }
                     }
                 }

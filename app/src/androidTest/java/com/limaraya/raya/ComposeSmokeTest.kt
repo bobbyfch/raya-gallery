@@ -7,6 +7,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import android.os.Build
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.limaraya.raya.ui.components.rayaGlass
+import com.limaraya.raya.ui.components.LocalRayaGlassUnoccluded
+import com.limaraya.raya.ui.components.LocalRouteActive
 import com.limaraya.raya.ui.components.rayaGlassCaptureAvailable
 import com.limaraya.raya.ui.theme.RayaTheme
 import org.junit.Rule
@@ -52,6 +55,28 @@ class ComposeSmokeTest {
         val hostLabel = if (Build.VERSION.SDK_INT >= 33) "Host capture" else "Host fallback"
         composeRule.onNodeWithText(hostLabel).assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Dialog fallback").assertIsDisplayed()
+    }
+
+    @Test
+    fun occludedAndInactiveControlsDoNotRegisterAtRootOverlay() {
+        composeRule.setContent {
+            RayaTheme {
+                androidx.compose.foundation.layout.Column {
+                    CompositionLocalProvider(LocalRayaGlassUnoccluded provides false) {
+                        Box(Modifier.size(80.dp).rayaGlass(CircleShape)) {
+                            Text(if (rayaGlassCaptureAvailable()) "Occluded capture" else "Occluded fallback")
+                        }
+                    }
+                    CompositionLocalProvider(LocalRouteActive provides false) {
+                        Box(Modifier.size(80.dp).rayaGlass(CircleShape)) {
+                            Text(if (rayaGlassCaptureAvailable()) "Inactive capture" else "Inactive fallback")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Occluded fallback").assertIsDisplayed()
+        composeRule.onNodeWithText("Inactive fallback").assertIsDisplayed()
     }
 
     @Test

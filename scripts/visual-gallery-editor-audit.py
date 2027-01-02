@@ -202,13 +202,25 @@ def details(reporter):
     tap(reporter, "File options", "Opsi file")
     reporter.capture("14b-file-options", "Copy file name", "Salin nama berkas")
     reporter.back()
+    # Do not send a second Back while the first popup is still animating.
+    reporter.wait_absent("Copy file name", "Salin nama berkas")
+    reporter.assert_label("File options", "Opsi file")
     # Intentionally do not edit the original, enable Vault, or expose secure content.
     reporter.back()
-    # Repeat the historical crash path without recreating the process.
+    reporter.wait_absent("File options", "Opsi file")
+    reporter.assert_label("Info", "Detail", "Informasi")
+    # Repeat the historical crash path without recreating the process. Verify
+    # each Back separately, plus the explicit X control; never retry a missed
+    # Back blindly or treat a still-open sheet as a pass.
     for _ in range(3):
         tap(reporter, "Info", "Detail", "Informasi")
         reporter.assert_label("File options", "Opsi file")
         reporter.back()
+        reporter.wait_absent("File options", "Opsi file")
+        reporter.assert_label("Info", "Detail", "Informasi")
+    tap(reporter, "Info", "Detail", "Informasi")
+    reporter.tap("Close", "Tutup", described=True)
+    reporter.wait_absent("File options", "Opsi file")
     reporter.assert_label("Edit", "Edit foto")
 
 def screenshot_browsing(reporter):
@@ -227,7 +239,10 @@ def screenshot_browsing(reporter):
     reporter.capture("19-you", "You", "Kamu")
     tap(reporter, "Profile and shortcuts", "Profil dan pintasan")
     smoke.reveal_action(reporter, "Settings", "Pengaturan")
+    reporter.wait_resource("raya-profile-drawer")
+    reporter.capture("19b-profile-drawer", "Settings", "Pengaturan")
     tap(reporter, "Settings", "Pengaturan")
+    reporter.wait_absent(resource_id="raya-profile-drawer")
     reporter.capture("20-settings", "Settings", "Pengaturan")
     smoke.reveal_action(reporter, "Appearance", "Tampilan")
     tap(reporter, "Appearance", "Tampilan")

@@ -212,6 +212,40 @@ class Reporter:
             time.sleep(1)
         raise SmokeError(f"Expected UI target not visible: {labels}")
 
+    def wait_resource(self, resource_id, seconds=10):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                root = self.dump()
+                nodes = [n for n in root.iter("node") if n.get("package") == PKG
+                         and n.get("resource-id") == resource_id]
+                if len(nodes) == 1:
+                    return check_bounds(nodes[0], *display_config())
+                if len(nodes) > 1:
+                    raise SmokeError(f"Ambiguous UI resource: {resource_id}")
+            except (ET.ParseError, subprocess.TimeoutExpired, TransientDump):
+                pass
+            time.sleep(.5)
+        raise SmokeError(f"Expected UI resource not visible: {resource_id}")
+
+    def wait_absent(self, *labels, seconds=15, resource_id=None):
+        """Wait for an actual fresh hierarchy after a dismiss/navigation."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                root = self.dump()
+                if resource_id:
+                    present = any(n.get("package") == PKG and n.get("resource-id") == resource_id
+                                  for n in root.iter("node"))
+                else:
+                    present = find_node(root, labels) is not None
+                if not present:
+                    return
+            except (ET.ParseError, subprocess.TimeoutExpired, TransientDump):
+                pass
+            time.sleep(.5)
+        raise SmokeError(f"UI did not dismiss: {resource_id or labels}")
+
     def assert_label(self, *labels):
         node, _ = self.wait(*labels)
         return check_bounds(node, *display_config())
@@ -504,17 +538,20 @@ def reveal_action(reporter, *labels, attempts=7):
             w, h, density = display_config()
             root = ET.fromstring(reporter.last_xml) if reporter.last_xml else None
             drawer = find_node(root, ("Close navigation menu", "Tutup menu navigasi"), click=True) if root is not None else None
-            if drawer is not None:
-                # The drawer is a distinct narrow scroll surface. Swiping at
-                # the screen centre can hit the outside scrim or theme button.
-                # Use the actual drawer scroll viewport and move a meaningful
-                # distance; the reserved footer remains outside this viewport.
-                scrims = bounds(drawer)
-                drawer_scroll = [n for n in root.iter("node")
-                                 if n.get("package") == PKG and n.get("scrollable") == "true"
-                                 and bounds(n)[2] <= scrims[0]]
+            drawer_node = [n for n in root.iter("node") if n.get("package") == PKG
+                           and n.get("resource-id") == "raya-profile-drawer"] if root is not None else []
+            if drawer_node or drawer is not None:
+                # A full-width drawer has no exposed scrim. Its explicit,
+                # non-verbal automation tag identifies the intended viewport.
+                if drawer_node:
+                    drawer_scroll = [n for n in drawer_node if n.get("scrollable") == "true"]
+                else:
+                    scrims = bounds(drawer)
+                    drawer_scroll = [n for n in root.iter("node")
+                                     if n.get("package") == PKG and n.get("scrollable") == "true"
+                                     and bounds(n)[2] <= scrims[0]]
                 if len(drawer_scroll) != 1:
-                    raise SmokeError("Expected one scrollable profile drawer")
+                    raise SmokeError(f"Drawer target absent; expected one scrollable profile drawer: {labels}")
                 x1,y1,x2,y2 = check_bounds(drawer_scroll[0], w,h,density)
                 x=(x1+x2)//2; travel=y2-y1
                 adb("shell", "input", "swipe", str(x), str(y1+travel*4//5),
@@ -546,7 +583,10 @@ def smoke_settings_hierarchy(reporter):
     reporter.tap("You", "Kamu")
     reporter.tap("Profile and shortcuts", "Profil dan pintasan")
     reveal_action(reporter, "Settings", "Pengaturan")
+    reporter.wait_resource("raya-profile-drawer")
+    reporter.capture("settings-drawer", "Settings", "Pengaturan")
     reporter.tap("Settings", "Pengaturan")
+    reporter.wait_absent(resource_id="raya-profile-drawer")
     # The current Settings architecture has five sections; content is
     # grouped inside each. Test the actual navigation, not retired routes.
     categories = [
@@ -654,7 +694,10 @@ def run_layout(out, name, focused=False):
         # removed root collection overflow. Open the actual encrypted dialog.
         reporter.tap("Profile and shortcuts", "Profil dan pintasan")
         reveal_action(reporter, "Backup and pairing", "Cadangan dan pairing")
+        reporter.wait_resource("raya-profile-drawer")
+        reporter.capture("05c-profile-drawer", "Backup and pairing", "Cadangan dan pairing")
         reporter.tap("Backup and pairing", "Cadangan dan pairing")
+        reporter.wait_absent(resource_id="raya-profile-drawer")
         reveal_action(reporter, "Open backup", "Buka cadangan")
         reporter.tap("Open backup", "Buka cadangan")
         reporter.capture("05c-collections-backup", "Backup password", "Kata sandi cadangan")
@@ -751,6 +794,19 @@ def self_test():
             pass
         else:
             raise AssertionError("Silent process restart accepted")
+    open_drawer = ET.fromstring('<hierarchy><node package="com.limaraya.raya" resource-id="raya-profile-drawer" scrollable="true" bounds="[0,0][640,896]"/></hierarchy>')
+    closed_drawer = ET.fromstring('<hierarchy><node package="com.limaraya.raya" text="Appearance" bounds="[0,0][640,96]"/></hierarchy>')
+    with patch.object(reporter, "dump", return_value=open_drawer), patch(__name__ + ".display_config", return_value=(640,1136,320)):
+        assert reporter.wait_resource("raya-profile-drawer") == (0,0,640,896)
+    with patch.object(reporter, "dump", side_effect=[open_drawer, closed_drawer]), patch(__name__ + ".time.sleep"):
+        reporter.wait_absent(resource_id="raya-profile-drawer")
+    with patch.object(reporter, "dump", return_value=open_drawer), patch(__name__ + ".time.monotonic", side_effect=[0,0,20]), patch(__name__ + ".time.sleep"):
+        try:
+            reporter.wait_absent(resource_id="raya-profile-drawer", seconds=15)
+        except SmokeError:
+            pass
+        else:
+            raise AssertionError("Still-open drawer incorrectly passed dismissal gate")
     root = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]"><node package="com.limaraya.raya" text="Time capsules&#10;Save a memory" bounds="[5,5][85,40]"/></node></hierarchy>')
     found = find_node(root, ["Time capsules"], click=True)
     assert check_bounds(found, 640, 1136, 320, click=True) == (0,0,96,96)

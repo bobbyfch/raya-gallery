@@ -48,6 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -184,6 +187,7 @@ internal fun ProfileDrawerButton(onClick: () -> Unit) {
  * yang dulu tersebar (Favorit, Brankas, Arsip, Sampah, Kenangan,
  * Cadangan, Pengaturan). Tab Kamu fokus ke koleksi.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ProfileDrawerContent(
     onOpenSettings: () -> Unit,
@@ -201,9 +205,9 @@ internal fun ProfileDrawerContent(
         avatarSlug = if (state.ownPhoto) null else state.shownBuiltin,
     )
     // The theme action occupies its own footer, never obscures a scroll row.
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
     Column(
-        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+        Modifier.weight(1f).fillMaxWidth().testTag("raya-profile-drawer").verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         // Kepala drawer ala X: avatar 52, nama, satu baris subjudul

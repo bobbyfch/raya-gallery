@@ -22,10 +22,24 @@ import com.wexpa.liquidglass.glassEffect
  */
 internal val LocalRayaGlassHost = staticCompositionLocalOf<View?> { null }
 
+// The library paints registered glass after the entire content tree. Keep
+// foregrounds out of that global overlay whenever another surface obscures them.
+internal val LocalRayaGlassUnoccluded = staticCompositionLocalOf { true }
+
+internal fun drawerOccludesGlass(
+    widthPx: Int,
+    offsetPx: Float,
+    closed: Boolean,
+    targetClosed: Boolean,
+): Boolean = !closed || !targetClosed ||
+    (widthPx > 0 && offsetPx.isFinite() && offsetPx > -widthPx + 0.5f)
+
+
 @Composable
 internal fun rayaGlassCaptureAvailable(): Boolean {
     val host = LocalRayaGlassHost.current
-    return Build.VERSION.SDK_INT >= 33 && host != null && host === LocalView.current
+    return Build.VERSION.SDK_INT >= 33 && host != null && host === LocalView.current &&
+        LocalRouteActive.current && LocalRayaGlassUnoccluded.current
 }
 
 /**
@@ -47,8 +61,8 @@ internal fun Modifier.rayaGlass(
     interactive: Boolean = false,
 ): Modifier {
     val surface = MaterialTheme.colorScheme.surface
-    // No cross-window sampling: use the same translucent material and
-    // geometry when the host is absent, differs, or the API is older.
+    // No cross-window or obscured-route sampling: use in-place translucent
+    // material. Native drawing order then correctly clips the background.
     if (!rayaGlassCaptureAvailable()) {
         return this.background(surface.copy(alpha = 0.92f), shape)
     }
