@@ -27,8 +27,12 @@ internal fun Modifier.rayaGlass(
     interactive: Boolean = false,
 ): Modifier {
     val surface = MaterialTheme.colorScheme.surface
-    val glass = Glass.Regular.clarity(clarity)
-        .tint(surface.copy(alpha = 0.32f))
+    // Di dark mode refraksi mencerahkan latar sampai bar terlihat
+    // seperti pita terang asing; tint lebih pekat + clarity turun
+    // menjaga glass tetap sekeluarga permukaan gelapnya.
+    val dark = androidx.compose.ui.graphics.luminance(surface) < 0.5f
+    val glass = Glass.Regular.clarity(if (dark) clarity * 0.45f else clarity)
+        .tint(surface.copy(alpha = if (dark) 0.62f else 0.32f))
     return this.glassEffect(
         if (interactive) glass.interactive() else glass,
         shape,
