@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import com.wexpa.liquidglass.Glass
 import com.wexpa.liquidglass.glassEffect
 
@@ -30,7 +31,7 @@ internal fun Modifier.rayaGlass(
     // Di dark mode refraksi mencerahkan latar sampai bar terlihat
     // seperti pita terang asing; tint lebih pekat + clarity turun
     // menjaga glass tetap sekeluarga permukaan gelapnya.
-    val dark = androidx.compose.ui.graphics.luminance(surface) < 0.5f
+    val dark = surface.luminance() < 0.5f
     val glass = Glass.Regular.clarity(if (dark) clarity * 0.45f else clarity)
         .tint(surface.copy(alpha = if (dark) 0.62f else 0.32f))
     return this.glassEffect(
