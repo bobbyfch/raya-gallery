@@ -71,22 +71,35 @@ private data class PickerTabProjection(
     val gestureEpoch = Any()
 }
 
+private const val pickerSheetMaxWidth = 880
+
+/** Own one Android window for the complete picker session, including indexing.
+ * Replacing the loading dialog during an async result destroys its renderer
+ * and may interrupt focus, motion and selection on slower graphics drivers. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerLoading(title: String, onDismiss: () -> Unit) {
+internal fun RayaPickerSheet(
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = pickerSheetMaxWidth.dp,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
-    ) {
-        Column(Modifier.fillMaxWidth().height(180.dp).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            BloomLoadingMark(com.limaraya.raya.ui.theme.LocalMotionMode.current)
-            RayaSecondaryButton(t("Cancel", "Batal"), onClick = onDismiss)
-        }
+        content = content,
+    )
+}
+
+@Composable
+private fun PickerLoading(title: String, onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        BloomLoadingMark(com.limaraya.raya.ui.theme.LocalMotionMode.current)
+        RayaSecondaryButton(t("Cancel", "Batal"), onClick = onDismiss)
     }
 }
 
@@ -134,88 +147,78 @@ internal fun RayaPhotoPicker(
         }
     }
     val index = indexed?.takeIf { (it.source === photos || it.source == photos) && it.mediaType == mediaType }
-    if (index == null) {
-        PickerLoading(title, onDismiss)
-        return
-    }
-    val byIdentity = index.byIdentity
-    val selection = remember(draft, byIdentity, maximum) { pickerSelection(draft, byIdentity.keys, maximum) }
-    LaunchedEffect(selection) { if (draft != selection) draft = ArrayList(selection) }
-    val order = remember(selection) { selection.withIndex().associate { it.value to it.index + 1 } }
-    val requestedTab = tab
-    val requestedAlbum = albumId
-    val projected by produceState<PickerTabProjection?>(null, index, requestedTab, requestedAlbum) {
-        value = withContext(Dispatchers.Default) {
-            val albums = if (requestedTab == PickerTab.Albums) index.albums else emptyList()
-            val active = if (requestedTab == PickerTab.Albums) albums.firstOrNull { it.key == requestedAlbum } else null
-            val rows = when (requestedTab) {
-                PickerTab.All -> byIdentity.values.toList()
-                PickerTab.Photos -> byIdentity.values.filterNot { it.isVideo }
-                PickerTab.Videos -> byIdentity.values.filter { it.isVideo }
-                PickerTab.Screenshots -> byIdentity.values.filter { !it.isVideo && it.isScreenshot }
-                PickerTab.Albums -> active?.value.orEmpty()
-            }
-            currentCoroutineContext().ensureActive()
-            PickerTabProjection(index, requestedTab, requestedAlbum, albums, active, rows, rows.map { it.photoPickerIdentity() })
-        }
-    }
-    val projection = projected?.takeIf { it.index === index && it.tab == tab && it.albumId == albumId }
-    val albums = projection?.albums.orEmpty()
-    val activeAlbum = projection?.activeAlbum
-    LaunchedEffect(albumId, projection) { if (projection != null && albumId != null && activeAlbum == null) albumId = null }
-    val tabItems = projection?.rows.orEmpty()
-    val requestedQuery = query
-    val filtered by produceState<PickerSearchResult?>(null, projection, requestedQuery) {
-        value = null
-        if (projection != null && requestedQuery.isNotBlank()) {
-            delay(120)
-            val term = requestedQuery
-            val result = withContext(Dispatchers.Default) {
-                val cancellation = currentCoroutineContext()
-                val matches = ArrayList<MediaItem>()
-                tabItems.forEachIndexed { index, item ->
-                    if ((index and 255) == 0) cancellation.ensureActive()
-                    if (pickerMatches(item.name, item.bucketName, item.relativePath, term)) matches.add(item)
-                }
-                PickerSearchResult(tabItems, term, matches, matches.map { it.photoPickerIdentity() })
-            }
-            value = result
-        }
-    }
-    val matching = filtered?.takeIf { it.source === tabItems && it.query == query }
-    val displayed = if (query.isBlank()) tabItems else matching?.matching.orEmpty()
-    val displayedIds = if (query.isBlank()) projection?.identities.orEmpty() else matching?.identities.orEmpty()
-    val filtering = projection == null || (query.isNotBlank() && matching == null)
-    val shownAlbums = remember(albums, query) {
-        if (query.isBlank()) albums else albums.filter {
-            val cover = it.value.first()
-            pickerMatches("", cover.bucketName, cover.relativePath, query)
-        }
-    }
-    val noun = when (mediaType) {
-        PickerMediaType.Photos -> t("photos", "foto")
-        PickerMediaType.Videos -> t("videos", "video")
-        PickerMediaType.All -> t("items", "item")
-    }
-    fun toggle(identity: String) {
-        draft = if (maximum == 1 && identity !in selection && identity in byIdentity)
-            arrayListOf(identity)
-        else ArrayList(togglePickerSelection(selection, identity, byIdentity.keys, maximum))
-    }
-    // A grid picker earns a wider sheet than a text sheet on tablet and
-    // landscape windows; columns below are derived from this sheet
-    // width, not the raw screen, so cells stay near their 90dp target
-    // instead of shrinking to ~69dp inside the default 640dp sheet.
-    val pickerSheetMaxWidth = 880
+    // A grid picker uses the available window, not the raw screen width.
     val pickerConfig = androidx.compose.ui.platform.LocalConfiguration.current
     val shortWide = pickerConfig.screenHeightDp < 480 && pickerConfig.screenWidthDp >= 600
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        sheetMaxWidth = pickerSheetMaxWidth.dp,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
-    ) {
+    RayaPickerSheet(onDismiss) {
+        if (index == null) {
+            PickerLoading(title, onDismiss)
+            return@RayaPickerSheet
+        }
+        val byIdentity = index.byIdentity
+        val selection = remember(draft, byIdentity, maximum) { pickerSelection(draft, byIdentity.keys, maximum) }
+        LaunchedEffect(selection) { if (draft != selection) draft = ArrayList(selection) }
+        val order = remember(selection) { selection.withIndex().associate { it.value to it.index + 1 } }
+        val requestedTab = tab
+        val requestedAlbum = albumId
+        val projected by produceState<PickerTabProjection?>(null, index, requestedTab, requestedAlbum) {
+            value = withContext(Dispatchers.Default) {
+                val albums = if (requestedTab == PickerTab.Albums) index.albums else emptyList()
+                val active = if (requestedTab == PickerTab.Albums) albums.firstOrNull { it.key == requestedAlbum } else null
+                val rows = when (requestedTab) {
+                    PickerTab.All -> byIdentity.values.toList()
+                    PickerTab.Photos -> byIdentity.values.filterNot { it.isVideo }
+                    PickerTab.Videos -> byIdentity.values.filter { it.isVideo }
+                    PickerTab.Screenshots -> byIdentity.values.filter { !it.isVideo && it.isScreenshot }
+                    PickerTab.Albums -> active?.value.orEmpty()
+                }
+                currentCoroutineContext().ensureActive()
+                PickerTabProjection(index, requestedTab, requestedAlbum, albums, active, rows, rows.map { it.photoPickerIdentity() })
+            }
+        }
+        val projection = projected?.takeIf { it.index === index && it.tab == tab && it.albumId == albumId }
+        val albums = projection?.albums.orEmpty()
+        val activeAlbum = projection?.activeAlbum
+        LaunchedEffect(albumId, projection) { if (projection != null && albumId != null && activeAlbum == null) albumId = null }
+        val tabItems = projection?.rows.orEmpty()
+        val requestedQuery = query
+        val filtered by produceState<PickerSearchResult?>(null, projection, requestedQuery) {
+            value = null
+            if (projection != null && requestedQuery.isNotBlank()) {
+                delay(120)
+                val term = requestedQuery
+                val result = withContext(Dispatchers.Default) {
+                    val cancellation = currentCoroutineContext()
+                    val matches = ArrayList<MediaItem>()
+                    tabItems.forEachIndexed { index, item ->
+                        if ((index and 255) == 0) cancellation.ensureActive()
+                        if (pickerMatches(item.name, item.bucketName, item.relativePath, term)) matches.add(item)
+                    }
+                    PickerSearchResult(tabItems, term, matches, matches.map { it.photoPickerIdentity() })
+                }
+                value = result
+            }
+        }
+        val matching = filtered?.takeIf { it.source === tabItems && it.query == query }
+        val displayed = if (query.isBlank()) tabItems else matching?.matching.orEmpty()
+        val displayedIds = if (query.isBlank()) projection?.identities.orEmpty() else matching?.identities.orEmpty()
+        val filtering = projection == null || (query.isNotBlank() && matching == null)
+        val shownAlbums = remember(albums, query) {
+            if (query.isBlank()) albums else albums.filter {
+                val cover = it.value.first()
+                pickerMatches("", cover.bucketName, cover.relativePath, query)
+            }
+        }
+        val noun = when (mediaType) {
+            PickerMediaType.Photos -> t("photos", "foto")
+            PickerMediaType.Videos -> t("videos", "video")
+            PickerMediaType.All -> t("items", "item")
+        }
+        fun toggle(identity: String) {
+            draft = if (maximum == 1 && identity !in selection && identity in byIdentity)
+                arrayListOf(identity)
+            else ArrayList(togglePickerSelection(selection, identity, byIdentity.keys, maximum))
+        }
         Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(horizontal = Bloom.gutter)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (activeAlbum != null) IconButton(onClick = { albumId = null }) {

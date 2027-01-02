@@ -26,8 +26,10 @@ on:
         default: "all"
         options:
           - all
+          - all-with-picker
           - wide
           - nav
+          - nav-picker
           - nav-phone
           - nav-wide
           - editor-phone
@@ -60,7 +62,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite: ${{ fromJSON(!inputs.visual_smoke && '["benchmark"]' || inputs.visual_suite == 'wide' && '["nav-wide","editor-wide"]' || inputs.visual_suite == 'nav' && '["nav-phone","nav-wide"]' || inputs.visual_suite == 'all' && '["nav-phone","nav-wide","editor-phone","editor-wide"]' || format('["{0}"]', inputs.visual_suite)) }}
+        suite: ${{ fromJSON(!inputs.visual_smoke && '["benchmark"]' || inputs.visual_suite == 'wide' && '["nav-wide","editor-wide"]' || inputs.visual_suite == 'nav' && '["nav-phone","nav-wide"]' || inputs.visual_suite == 'all-with-picker' && '["nav-picker","nav-phone","nav-wide","editor-phone","editor-wide"]' || inputs.visual_suite == 'all' && '["nav-phone","nav-wide","editor-phone","editor-wide"]' || format('["{0}"]', inputs.visual_suite)) }}
     name: QA (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -175,7 +177,7 @@ jobs:
           RAYA_QA_DEVICE: disposable
           RAYA_QA_AUTOMATION: emulator
         run: |
-          timeout 1800 python3 scripts/visual-gallery-smoke.py "$RUNNER_TEMP/qa-results/visual" --count "$MEDIA_COUNT" --suite ${{ matrix.suite == 'nav-phone' && 'phone' || 'wide' }}
+          timeout 1800 python3 scripts/visual-gallery-smoke.py "$RUNNER_TEMP/qa-results/visual" --count "$MEDIA_COUNT" --suite ${{ matrix.suite == 'nav-phone' && 'phone' || matrix.suite == 'nav-picker' && 'picker' || 'wide' }}
       - name: Extended editor, details and output QA
         if: startsWith(matrix.suite, 'editor-')
         env:

@@ -511,6 +511,7 @@ def smoke_local_pickers(reporter):
                 if attempt == 5:
                     raise
                 reporter.swipe()
+        print(f"Picker: open {label}", flush=True)
         reporter.tap(label, localized)
         reporter.capture(f"12-{label.split()[0].lower()}-picker", picker, picker_id)
         if label != "Collage":
@@ -522,9 +523,17 @@ def smoke_local_pickers(reporter):
         reporter.tap("Album-000")
         reporter.capture(f"14-{label.split()[0].lower()}-album", "Use 1 photo", "Gunakan 1 foto")
         tap_synthetic_photo(reporter, exclude=(first,))
+        print(f"Picker: apply two photos in {label}", flush=True)
         reporter.tap("Use 2 photos", "Gunakan 2 foto")
-        reporter.capture(f"15-{label.split()[0].lower()}-selected", label, localized)
+        reporter.wait_absent("Use 2 photos", "Gunakan 2 foto")
+        selected_label = ("2/9 photos", "2/9 foto") if label == "Collage" else (
+            "Order · 2 screenshots", "Urutan · 2 screenshot")
+        reporter.capture(f"15-{label.split()[0].lower()}-selected", *selected_label)
+        print(f"Picker: Back from {label}", flush=True)
         reporter.back()
+        reporter.wait_absent(*selected_label)
+        reporter.wait("Tools", "Alat")
+        reporter.check_process()
 
 
 def reveal_action(reporter, *labels, attempts=7):
@@ -627,7 +636,7 @@ def smoke_settings_hierarchy(reporter):
         reporter.back()
 
 
-def run_layout(out, name, focused=False):
+def run_layout(out, name, focused=False, picker_only=False):
     reporter = Reporter(out / name)
     try:
         # Full-frame screenshot after the display override has settled.
@@ -639,6 +648,10 @@ def run_layout(out, name, focused=False):
             adb("shell", "cmd", "uimode", "night") +
             adb("shell", "settings", "get", "system", "font_scale")
         )
+        if picker_only:
+            smoke_local_pickers(reporter)
+            smoke_settings_hierarchy(reporter)
+            return reporter.steps
         start_moments(reporter)
         time.sleep(3)
         reporter.capture("01-moments", "Moments", "Momen")
@@ -970,7 +983,7 @@ def main():
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--count", type=int, choices=[100, 1000, 5000, 10000, 25000, 50000, 100000], default=100)
     parser.add_argument("--self-test", action="store_true")
-    parser.add_argument("--suite", choices=["all", "phone", "wide"], default="all")
+    parser.add_argument("--suite", choices=["all", "phone", "wide", "picker"], default="all")
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -985,11 +998,11 @@ def main():
         set_appearance("no", 1.0)
         failures = []
         for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
-            if args.suite == "phone" and name != "phone-320dp": continue
+            if args.suite in ("phone", "picker") and name != "phone-320dp": continue
             if args.suite == "wide" and name == "phone-320dp": continue
             set_display(width, height, density)
             try:
-                run_layout(args.output, name)
+                run_layout(args.output, name, picker_only=args.suite == "picker")
             except SmokeError as error:
                 failures.append(f"{name}: {error}")
                 print(f"FAIL {failures[-1]}", flush=True)
@@ -997,7 +1010,7 @@ def main():
         # rerunning every capsule/date operation at each appearance setting.
         if args.suite != "wide": set_display(640, 1136, 320)
         for name, theme, scale in (("phone-320dp-dark", "yes", 1.0), ("phone-320dp-font-200", "no", 2.0)):
-            if args.suite == "wide": continue
+            if args.suite in ("wide", "picker"): continue
             set_appearance(theme, scale)
             try:
                 run_layout(args.output, name, focused=True)

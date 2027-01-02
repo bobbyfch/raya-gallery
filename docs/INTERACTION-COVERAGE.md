@@ -64,3 +64,9 @@ manual release-equivalent benchmark/visual workflow on the exact candidate,
 then capture actual device evidence for POCO/HyperOS, permission and process
 death, high-resolution media, power and thermal behavior. Stable publish stays
 separate from CI. No new feature or UI redesign is introduced by this candidate.
+
+### Picker window ownership — 3 Jan 2027
+
+| Boundary | Regression check | Evidence |
+|---|---|---|
+| Collage / Long screenshot / shared picker | Loading -> ready -> loading must retain one Android window; actual two-photo apply and dismissal | Source guard red/green; Compose LocalView identity test added, runtime pending. QA #37 ANR during picker journey; #38 renderer disconnected, not passed. |

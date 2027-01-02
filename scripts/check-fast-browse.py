@@ -85,6 +85,12 @@ picker = (root / "ui/components/RayaPhotoPicker.kt").read_text()
 # Picker stays a lazy grid; columns are deterministic from width (bounded
 # 3..8 in RayaControlGeometry) so tiles never reflow while scrolling, and
 # the hold-drag gesture locks to the same column count.
+# Index readiness must change only content, never replace a dialog.
+assert picker.count("ModalBottomSheet(") == 1
+picker_body = picker.split("internal fun RayaPhotoPicker(", 1)[1].split("internal fun RayaToolMediaPicker(", 1)[0]
+assert picker_body.count("RayaPickerSheet(onDismiss)") == 1
+assert picker_body.index("RayaPickerSheet(onDismiss)") < picker_body.index("if (index == null)")
+assert "return@RayaPickerSheet" in picker_body
 assert "LazyVerticalGrid(" in picker and "columns = GridCells.Fixed(pickerColumns)" in picker
 assert "val pickerColumns = RayaControlGeometry.pickerColumns(" in picker
 controls = (root / "ui/components/RayaControls.kt").read_text()

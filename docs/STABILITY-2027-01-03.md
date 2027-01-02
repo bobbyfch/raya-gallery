@@ -163,3 +163,35 @@ or distribution changes. CI baseline succeeded; actual device behavior was not e
   on a fresh emulator/device with the exact trace before another app patch.
   Neither an empty Java crash log nor an alternate-backend pass establishes
   zero ANR on physical phones or on the original renderer.
+
+## Runtime follow-up — candidate 8868220 and picker window ownership
+
+- [CI #367](https://github.com/bobbyfch/raya-gallery/actions/runs/53352627289)
+  passed. [QA #38](https://github.com/bobbyfch/raya-gallery/actions/runs/53352711394)
+  used explicit SwiftShader. Both emulators became unavailable (phone ADB
+  connection closed during benchmark; wide ADB offline after Year screenshot).
+  Artifacts 18486824006 and 18487494197 have **unavailable** crash/events/ANR
+  diagnostics, not valid zero-crash evidence. Invalid color buffer in emulator
+  log. No confirmation of #37 ANR cause, neither navigation gate passed.
+- Narrowed #37 sequence: ANR after Favorites and before first local-picker
+  screenshot. Exact dialog involved cannot be recovered from the native
+  teardown stack. Source inspection exposed a concrete avoidable window
+  lifecycle defect common to every local picker: `PickerLoading` created a
+  native ModalBottomSheet and immediately destroyed it when the async index
+  became ready; then RayaPhotoPicker created a second one.
+- Centralize the picker window in `RayaPickerSheet` and switch only its
+  content. Keep selection/query/tab and permission reconciliation, existing
+  grid and off-main index behavior. Loading now occupies the same sheet
+  geometry rather than tearing down a renderer mid-focus. This is a
+  source-proven defect; whether it caused the ANR is **not yet verified**.
+- Source regression guard: two ModalBottomSheet owners on old source; one
+  on new source; ready-state branch inside shared host. Added device Compose
+  test for actual LocalView identity across loading -> ready -> loading.
+  This test must not be called runtime-pass before it runs.
+- Add a standalone `nav-picker` smoke on a fresh original-software emulator
+  with phase breadcrumbs, selection-specific visible result and dismissal
+  checks, plus Settings, without unrelated navigation/benchmark history.
+  `all-with-picker` adds this independent check to full original four suites;
+  default workflow remains four. The earlier ANR remains recorded even if
+  the next attempt passes. If it recurs, isolate further with real device
+  traces instead of replacing production glass/theme or swallowing exceptions.
