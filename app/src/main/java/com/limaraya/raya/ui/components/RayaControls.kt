@@ -109,10 +109,13 @@ internal fun <T> RayaSegmented(
         modifier.fillMaxWidth().height(RayaControlGeometry.touchHeight),
         contentAlignment = Alignment.Center,
     ) {
+        // An inline track is a sibling beneath the indicator and labels.
+        // The root glass overlay paints after the whole tree, sampling those
+        // foreground siblings back into the track (blurred text in Collage).
+        // Use a tonal local surface here; actual floating chrome keeps glass.
         Box(
             Modifier.fillMaxWidth().height(RayaControlGeometry.segmentedTrackHeight)
-                .clip(PillShape)
-                .rayaGlass(PillShape, clarity = 0.2f),
+                .background(colors.surfaceContainer, PillShape),
         )
         // Pill aktif meluncur spring, sama seperti dock bawah.
         val motion = LocalMotionMode.current

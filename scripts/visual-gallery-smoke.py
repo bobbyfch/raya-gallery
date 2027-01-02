@@ -185,10 +185,12 @@ class Reporter:
 
     def dump(self):
         self.check_process()
-        result = adb("shell", "uiautomator", "dump", "/sdcard/raya-visual-smoke.xml", timeout=30)
+        dump_path = "/sdcard/raya-visual-smoke.xml"
+        adb("shell", "rm", "-f", dump_path)
+        result = adb("shell", "uiautomator", "dump", dump_path, timeout=30)
         if "dumped to:" not in result.lower():
             raise TransientDump("UIAutomator did not report a fresh dump")
-        raw = adb("exec-out", "cat", "/sdcard/raya-visual-smoke.xml", binary=True)
+        raw = adb("exec-out", "cat", dump_path, binary=True)
         self.last_xml = raw
         self.check_process()
         return ET.fromstring(raw)
@@ -245,6 +247,22 @@ class Reporter:
                 pass
             time.sleep(.5)
         raise SmokeError(f"UI did not dismiss: {resource_id or labels}")
+
+    def wait_after_drawer(self, *labels, seconds=40):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                root = self.dump()
+                drawer = any(n.get("package") == PKG and
+                             n.get("resource-id") == "raya-profile-drawer"
+                             for n in root.iter("node"))
+                target = find_node(root, labels)
+                if target is not None and not drawer:
+                    return check_bounds(target, *display_config())
+            except (ET.ParseError, subprocess.TimeoutExpired, TransientDump):
+                pass
+            time.sleep(.5)
+        raise SmokeError(f"Drawer navigation did not expose destination without stale pane: {labels}")
 
     def assert_label(self, *labels):
         node, _ = self.wait(*labels)
@@ -362,6 +380,8 @@ def smoke_tools_and_favorites(reporter, prefix):
     start_moments(reporter)
     reveal_rail_destination(reporter, "Tools", "Alat")
     reporter.tap("Tools", "Alat")
+    # Compact landscape starts with only Organize rows visible.
+    reveal_action(reporter, "Collage", "Kolase", attempts=11)
     reporter.capture(f"{prefix}-tools", "Collage", "Kolase")
     tile, root = reporter.wait("Collage", "Kolase", click=True)
     check_bounds(tile, *display_config(), click=True)
@@ -529,6 +549,11 @@ def smoke_local_pickers(reporter):
         selected_label = ("2/9 photos", "2/9 foto") if label == "Collage" else (
             "Order · 2 screenshots", "Urutan · 2 screenshot")
         reporter.capture(f"15-{label.split()[0].lower()}-selected", *selected_label)
+        if label == "Collage":
+            reporter.tap("Style", "Gaya", described=True)
+            reporter.capture("15-collage-style", "Spacing", "Jarak")
+            reporter.tap("Layout", "Tata letak", described=True)
+            reporter.capture("15-collage-layout", "Photo booth", "Bilik foto")
         print(f"Picker: Back from {label}", flush=True)
         reporter.back()
         reporter.wait_absent(*selected_label)
@@ -595,7 +620,7 @@ def smoke_settings_hierarchy(reporter):
     reporter.wait_resource("raya-profile-drawer")
     reporter.capture("settings-drawer", "Settings", "Pengaturan")
     reporter.tap("Settings", "Pengaturan")
-    reporter.wait_absent(resource_id="raya-profile-drawer")
+    reporter.wait_after_drawer("Appearance", "Tampilan")
     # The current Settings architecture has five sections; content is
     # grouped inside each. Test the actual navigation, not retired routes.
     categories = [
@@ -710,7 +735,7 @@ def run_layout(out, name, focused=False, picker_only=False):
         reporter.wait_resource("raya-profile-drawer")
         reporter.capture("05c-profile-drawer", "Backup and pairing", "Cadangan dan pairing")
         reporter.tap("Backup and pairing", "Cadangan dan pairing")
-        reporter.wait_absent(resource_id="raya-profile-drawer")
+        reporter.wait_after_drawer("Device & about", "Perangkat & tentang")
         reveal_action(reporter, "Open backup", "Buka cadangan")
         reporter.tap("Open backup", "Buka cadangan")
         reporter.capture("05c-collections-backup", "Backup password", "Kata sandi cadangan")
@@ -936,6 +961,16 @@ def self_test():
         assert len(swipes) == 10
         assert all(int(c[4]) > int(c[6]) for c in swipes[:9])
         assert int(swipes[-1][4]) < int(swipes[-1][6])
+    # Tablet QA #39: never accept an old drawer hierarchy or a
+    # destination whose drawer remains accessible. Wait for both signals
+    # in the same fresh accessibility tree.
+    drawer_tree = ET.fromstring('<hierarchy><node package="com.limaraya.raya" resource-id="raya-profile-drawer" bounds="[0,64][400,1040]"/><node package="com.limaraya.raya" text="Device &amp; about" bounds="[500,200][800,260]"/></hierarchy>')
+    destination_tree = ET.fromstring('<hierarchy><node package="com.limaraya.raya" text="Device &amp; about" bounds="[500,200][800,260]"/></hierarchy>')
+    probe = Mock()
+    probe.dump.side_effect = [drawer_tree, destination_tree]
+    with patch(__name__ + ".display_config", return_value=(1600,1200,200)), patch(__name__ + ".time.sleep"):
+        assert Reporter.wait_after_drawer(probe, "Device & about") == (500,200,800,260)
+        assert probe.dump.call_count == 2
     print("PASS: merged semantics, exact matching, ancestor tap, bounds, theme parsing and cleanup guards")
 
 

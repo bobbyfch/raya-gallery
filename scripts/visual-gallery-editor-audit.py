@@ -284,13 +284,16 @@ def chrome_probe(out):
             smoke.start_moments(reporter)
             reporter.capture("01-moments", "Moments", "Momen")
             w, h, density = smoke.display_config()
-            adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*35//100), "300")
-            time.sleep(.4)
+            # Require the first gesture to really hide the header before
+            # sending the reversing contact. The old nav-label check was
+            # true even at the initial scroll position on slow emulators.
+            adb("shell", "input", "touchscreen", "swipe", str(w//2), str(h*72//100),
+                str(w//2), str(h*28//100), "850")
+            reporter.wait_absent("Moments options", "Tampilan Momen", seconds=40)
             reporter.capture("02-scroll", "Albums", "Album")
             y = h * 44 // 100
-            adb("shell", "input", "swipe", str(w//2), str(y), str(w//2),
-                str(y + int(36 * density / 160)), "400")
-            time.sleep(.6)
+            adb("shell", "input", "touchscreen", "swipe", str(w//2), str(y), str(w//2),
+                str(y + int(36 * density / 160)), "650")
             reporter.capture("03-reverse-overlay", "Moments options", "Tampilan Momen")
         except Exception as exc:
             write_issue(reporter, "chrome", exc)

@@ -92,6 +92,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1795,7 +1796,11 @@ private fun RayaApp(
                             (tab != RayaTab.Collections || collectionRootVisible),
                         drawerContent = {
                             ModalDrawerSheet(
-                                Modifier.widthIn(max = 320.dp).onSizeChanged { drawerWidthPx = it.width },
+                                Modifier.widthIn(max = 320.dp).onSizeChanged { drawerWidthPx = it.width }
+                                    // Closed/off-route drawer is not an interactive
+                                    // accessibility pane, even if Nav retains Home.
+                                    .then(if (atHome && drawerObscuresHome) Modifier
+                                        else Modifier.clearAndSetSemantics {}),
                                 drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(
                                     topEnd = Bloom.sheetRadius, bottomEnd = Bloom.sheetRadius),
                             ) {

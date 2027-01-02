@@ -94,6 +94,12 @@ assert "return@RayaPickerSheet" in picker_body
 assert "LazyVerticalGrid(" in picker and "columns = GridCells.Fixed(pickerColumns)" in picker
 assert "val pickerColumns = RayaControlGeometry.pickerColumns(" in picker
 controls = (root / "ui/components/RayaControls.kt").read_text()
+# QA #39: a root-overlay glass track samples foreground sibling labels.
+segmented = controls.split("fun <T> RayaSegmented(", 1)[1].split("@Composable", 1)[0]
+assert ".rayaGlass(" not in segmented
+assert ".background(colors.surfaceContainer, PillShape)" in segmented
+assert "if (atHome && drawerObscuresHome) Modifier" in main
+assert "else Modifier.clearAndSetSemantics {}" in main
 assert "fun pickerColumns(widthDp: Float): Int" in controls and "coerceIn(3, 8)" in controls
 assert "columns = pickerColumns, minColumns = pickerColumns, maxColumns = pickerColumns" in picker
 assert "withContext(Dispatchers.Default)" in picker and "rememberGridGestureModifier(" in picker

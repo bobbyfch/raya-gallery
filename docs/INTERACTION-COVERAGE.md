@@ -70,3 +70,7 @@ separate from CI. No new feature or UI redesign is introduced by this candidate.
 | Boundary | Regression check | Evidence |
 |---|---|---|
 | Collage / Long screenshot / shared picker | Loading -> ready -> loading must retain one Android window; actual two-photo apply and dismissal | Source guard red/green; Compose LocalView identity test added, runtime pending. QA #37 ANR during picker journey; #38 renderer disconnected, not passed. |
+- QA #39: picker apply/dismiss and Settings verified twice on 100 synthetic
+  images; no crash/ANR in five suites. Collage segmented label contrast,
+  drawer accessibility navigation and dark scroll reversal still under
+  refinement; no device/OEM claim.

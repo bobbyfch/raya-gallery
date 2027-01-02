@@ -195,3 +195,47 @@ or distribution changes. CI baseline succeeded; actual device behavior was not e
   default workflow remains four. The earlier ANR remains recorded even if
   the next attempt passes. If it recurs, isolate further with real device
   traces instead of replacing production glass/theme or swallowing exceptions.
+
+## Runtime follow-up — candidate a2e3099
+
+- [CI #368](https://github.com/bobbyfch/raya-gallery/actions/runs/53353972035)
+  passed all build, unit, lint, snapshot and license gates. [QA #39](https://github.com/bobbyfch/raya-gallery/actions/runs/53355877510)
+  used original `software` rendering, 100 synthetic images, all five suites.
+  All five diagnostic collections succeeded, all five crash buffers empty
+  and no Raya `am_crash`/`am_anr` event. Full nav-phone, isolated nav-picker
+  and editor-wide passed. Both phone picker suites completed real two-photo
+  Collage / Long screenshot, confirmed selection counts, Back and Settings.
+  This is credible non-recurrence evidence for the previous ANR scenario,
+  not proof of the native renderer root cause or universal stability.
+- Three incomplete checks remain: wide Tools Collage below viewport in
+  landscape screenshot; tablet screenshot is visibly at Settings/Device &
+  about after drawer navigation, while last hierarchy still reports drawer;
+  dark chrome probe sent reverse while first scroll had only moved ~74 px
+  and header was still visible, then ended in photo viewer. These are
+  incomplete user journeys, not new Java crashes. Keep their gates strict.
+  Fix test navigation to reveal Tools target, remove stale on-device XML
+  before each dump, jointly wait for destination and drawer absence in the
+  same fresh hierarchy, and require actual header hide before reverse
+  gesture. Do not treat this as verified gesture/semantics fix yet.
+- Actual Collage selection screenshot (nav-picker artifact 18488579187,
+  `15-collage-selected.png`) reveals near-invisible Layout/Style/Photo text:
+  shared RayaSegmented registered an empty track as global glass behind
+  foreground siblings, then sampled and painted those siblings over
+  themselves. Use a local tonal track with the same dimensions/indicator/
+  semantics and retain genuine floating glass elsewhere. Source regression
+  guard and existing screenshot test; actual visual comparison must run.
+  Add a real Style -> Layout interaction and captures in the original
+  two-photo picker journey. Material segmented controls use clear selection:
+  https://developer.android.com/develop/ui/compose/components/segmented-button
+- Explicitly remove closed/off-route drawer content from accessibility
+  semantics, using the same measured drawer visibility as chrome. This
+  prevents inactive content identification while preserving open, including
+  partially dragged, drawer. Root screenshot and hierarchy must both confirm
+  the next navigation. https://developer.android.com/develop/ui/compose/accessibility/merging-clearing
+- Upload screenshot comparison artifacts even when the snapshot gate fails;
+  review the intentional track change before replacing any golden reference.
+  Do not weaken visual comparator to make CI green.
+- #39 nav-phone measured five cold am-start samples p50 2506 ms p95/p99
+  3917 ms, 89/90 frames marked janky, sampled PSS 52633→110868 KiB.
+  Software emulator is not POCO; no TTFD, battery, thermal, clean baseline
+  comparison or physical-device performance claim. Retain raw evidence.
