@@ -205,3 +205,7 @@ dependencies {
     debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+roborazzi {
+    outputDir.set(file("src/test/snapshots/images"))
+}
