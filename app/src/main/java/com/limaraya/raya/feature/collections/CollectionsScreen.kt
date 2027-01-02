@@ -1730,7 +1730,7 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
     val scroll = rememberScrollState()
     // Rak Kamu = pill segmented kalav2, bukan underline ala media
     // sosial: track tonal, aktif pill Biru Rumah teks putih.
-    BoxWithConstraints(
+    Box(
         Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.step)
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceContainerHigh)
