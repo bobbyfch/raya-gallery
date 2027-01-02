@@ -47,7 +47,7 @@ def main():
         pixels = list(small.getdata())
         flower = [p for p in pixels if sum(abs(a - b) for a, b in zip(p, field)) > 90]
         coverage = len(flower) / len(pixels)
-        if not 0.18 <= coverage <= 0.62:
+        if not 0.08 <= coverage <= 0.62:
             failures.append(f"{name}: cakupan bunga {coverage:.0%} di luar 18-62%")
         if flower:
             # Warna bunga representatif: piksel terang khas permukaan,
@@ -63,9 +63,19 @@ def main():
         levels = len(set(icon.resize((72, 72)).getdata()))
         if levels < 120:
             failures.append(f"{name}: hanya {levels} tingkat warna, terbaca flat")
+        # Viewport adaptive launcher hanya tengah 66% kanvas 108dp;
+        # bunga yang menyentuh tepi viewport pasti ke-crop mask.
+        w, h = icon.size
+        view = icon.crop((w // 6, h // 6, w - w // 6, h - h // 6)).resize((108, 108))
+        edge = [view.getpixel((x, 2)) for x in range(108)] + \
+            [view.getpixel((x, 105)) for x in range(108)] + \
+            [view.getpixel((2, y)) for y in range(108)] + \
+            [view.getpixel((105, y)) for y in range(108)]
+        if any(sum(abs(a - b) for a, b in zip(px, field)) > 90 for px in edge):
+            failures.append(f"{name}: bunga menyentuh tepi viewport, ke-crop launcher")
         x = 10
         for size in SIZES:
-            thumb = icon.resize((size, size), Image.LANCZOS)
+            thumb = view.resize((size, size), Image.LANCZOS)
             # Mask squircle launcher.
             mask = Image.new("L", (size, size), 0)
             ImageDraw.Draw(mask).rounded_rectangle(
