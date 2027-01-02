@@ -1,5 +1,11 @@
 # Raya Gallery
 
+## v1.3.2 — Ikon utuh, update langsung, long shot aman
+
+- 🌼 Launcher flower now sits inside the adaptive-icon safe zone, so HyperOS and other masks no longer crop it.
+- 🔔 Update check runs on every cold start; the dialog appears right away when a new version exists.
+- 🧵 Long screenshot stitching caps its memory and reports errors instead of crashing on huge inputs.
+
 ## v1.3.1 — Ikon lembut, kaca di mana-mana yang pantas
 
 - 🌼 Launcher icons are now generated soft-depth raster artwork from the kalav2 flower master, not hand-drawn vectors.
