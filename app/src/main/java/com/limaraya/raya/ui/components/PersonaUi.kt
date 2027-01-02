@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -291,6 +292,7 @@ private fun AvatarChoiceTile(
             ) {
                 PersonaAvatarCircle(persona, 52.dp)
             }
+            Box(Modifier.align(Alignment.BottomEnd)) {
             AnimatedVisibility(
                 visible = selected,
                 enter = scaleIn(spring(dampingRatio = 0.58f, stiffness = 560f)) + fadeIn(),
@@ -306,6 +308,7 @@ private fun AvatarChoiceTile(
                         Modifier.size(13.dp), tint = colors.onPrimary,
                     )
                 }
+            }
             }
         }
         Text(
