@@ -35,7 +35,10 @@ internal object LongScreenshots {
             var original:LongShotSize?=null
             val bitmap=decode(context,uri,index) { size ->
                 original=size
-                96 to (size.height.toLong()*96/size.width).toInt().coerceAtLeast(2)
+                // Frame analisis dibatasi tinggi 2000: tangkapan sangat
+                // panjang menyusut lebarnya, bukan meledakkan memori.
+                val w = minOf(96, (2000L * size.width / size.height).toInt()).coerceAtLeast(8)
+                w to (size.height.toLong()*w/size.width).toInt().coerceIn(2, 2000)
             }
             val frame=try {
                 val pixels=IntArray(bitmap.width*bitmap.height)

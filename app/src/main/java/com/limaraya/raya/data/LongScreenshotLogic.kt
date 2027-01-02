@@ -58,8 +58,8 @@ internal fun findLongShotOverlap(
     return LongShotMatch((best.rows*1000+b.height/2)/b.height,true)
 }
 
-internal const val LONG_SHOT_MAX_HEIGHT=16384
-internal const val LONG_SHOT_MAX_PIXELS=16_000_000L
+internal const val LONG_SHOT_MAX_HEIGHT=12288
+internal const val LONG_SHOT_MAX_PIXELS=12_000_000L
 internal data class LongShotSegment(val fullHeight:Int,val sourceY:Int,val height:Int,val destY:Int)
 internal data class LongShotLayout(val width:Int,val height:Int,val segments:List<LongShotSegment>)
 
@@ -73,7 +73,7 @@ internal fun planLongShot(sizes:List<LongShotSize>,trim:LongShotTrim,overlaps:Li
         var prev=0; var dest=0
         for((i,s) in sizes.withIndex()) {
             val full=(s.height.toLong()*w/s.width).coerceAtLeast(1).toInt()
-            if(full>LONG_SHOT_MAX_HEIGHT || full.toLong()*w>8_000_000) return null
+            if(full>LONG_SHOT_MAX_HEIGHT || full.toLong()*w>4_000_000) return null
             val top=full*trim.top/1000; val bottom=full-full*trim.bottom/1000; val cropped=bottom-top
             val skip=if(i==0)0 else (cropped*overlaps[i-1]/1000).coerceAtMost(min(cropped-1,(prev-1).coerceAtLeast(0)))
             val h=cropped-skip

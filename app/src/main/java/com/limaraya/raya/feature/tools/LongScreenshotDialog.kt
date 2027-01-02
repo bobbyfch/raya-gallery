@@ -127,7 +127,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
         }catch(e:CancellationException){throw e}
         catch(e:LongShotInputError){analysisError=explain(e)}
         catch(_:OutOfMemoryError){analysisError=t("Not enough memory. Try fewer screenshots.","Memori kurang. Coba lebih sedikit tangkapan layar.")}
-        catch(_:Exception){analysisError=t("Couldn't analyze screenshots.","Tangkapan layar tidak dapat dianalisis.")}
+        catch(_:Throwable){analysisError=t("Couldn't analyze screenshots.","Tangkapan layar tidak dapat dianalisis.")}
     }
     LaunchedEffect(current,overlaps,scopeReview) {
         previewState=null;previewError=null
@@ -139,7 +139,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
         }catch(e:CancellationException){throw e}
         catch(e:LongShotInputError){previewError=explain(e)}
         catch(_:OutOfMemoryError){previewError=t("Not enough memory for preview.","Memori tidak cukup untuk pratinjau.")}
-        catch(_:Exception){previewError=t("Image too large or preview failed. Try fewer screenshots.","Gambar terlalu besar atau pratinjau gagal. Coba lebih sedikit tangkapan layar.")}
+        catch(_:Throwable){previewError=t("Image too large or preview failed. Try fewer screenshots.","Gambar terlalu besar atau pratinjau gagal. Coba lebih sedikit tangkapan layar.")}
     }
     // Release obsolete bitmap references when preview changes or sheet closes.
     val previewBitmap=previewState?.output?.bitmap
@@ -340,7 +340,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                         catch(_:LongShotCancelled){message=t("Export cancelled.","Ekspor dibatalkan.")}
                         catch(e:LongShotInputError){message=explain(e)}
                         catch(_:OutOfMemoryError){message=t("Not enough memory. Try fewer images.","Memori kurang. Coba dengan lebih sedikit gambar.")}
-                        catch(_:Exception){message=t("Couldn't save. Check available storage.","Gagal menyimpan. Periksa ruang penyimpanan.")}
+                        catch(_:Throwable){message=t("Couldn't save. Check available storage.","Gagal menyimpan. Periksa ruang penyimpanan.")}
                         finally{running=false;stopping=false}
                     }
                 })
