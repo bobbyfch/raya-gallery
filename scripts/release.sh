@@ -14,7 +14,30 @@ apk="RayaGallery-$version.apk"
 ref=$(gh api "$repo/git/matching-refs/tags/$tag" | jq -r --arg r "refs/tags/$tag" '.[]|select(.ref==$r)|.object.sha')
 [[ -z "$ref" || "$ref" == "$GITHUB_SHA" ]]
 if [[ $1 == prepare ]]; then
-  [[ $(gh api "$repo/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success" --jq '[.workflow_runs[]|select(.event=="push" or .event=="workflow_dispatch")]|length') -gt 0 ]]
+  # A tag can be pushed in the same breath as main, before CI for that exact
+  # commit has finished (or even been created). Wait for CI instead of
+  # failing the release on that race; a completed non-success with nothing
+  # active still fails after a short grace period for a rerun to appear.
+  ci_attempts=${RAYA_CI_WAIT_ATTEMPTS:-80}
+  ci_delay=${RAYA_CI_WAIT_SECONDS:-15}
+  [[ $ci_attempts =~ ^[1-9][0-9]*$ && $ci_delay =~ ^[0-9]+$ ]]
+  ci_ok=0
+  for ((attempt = 1; attempt <= ci_attempts; attempt++)); do
+    runs=$(gh api "$repo/actions/workflows/ci.yml/runs?branch=main&head_sha=$GITHUB_SHA&per_page=20")
+    if jq -e '[.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .status == "completed" and .conclusion == "success")] | length > 0' <<< "$runs" >/dev/null; then
+      ci_ok=1
+      break
+    fi
+    if jq -e '[.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .status != "completed")] | length > 0' <<< "$runs" >/dev/null; then
+      sleep "$ci_delay"
+      continue
+    fi
+    if ((attempt > 8)); then
+      break
+    fi
+    sleep "$ci_delay"
+  done
+  [[ $ci_ok == 1 ]]
   awk -v tag="## $tag " 'index($0,tag)==1 {found=1;next} found && /^## / {exit} found {print}' docs/CHANGELOG.md > notes.md
   grep -q '[[:alpha:]]' notes.md
   echo "APK=$apk" >> "$GITHUB_ENV"
