@@ -177,6 +177,10 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     implementation(libs.qrcode.kotlin)
     implementation(libs.liquidglass)
+    // LiquidGlass menarik tracing 2.0.1; pertahankan 2.0.5 yang
+    // sudah teruji di rilis sebelumnya.
+    implementation("androidx.tracing:tracing-android:2.0.5")
+    implementation("androidx.tracing:tracing-ktx:2.0.5")
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
     // Host-JVM implementation of Android's org.json API.

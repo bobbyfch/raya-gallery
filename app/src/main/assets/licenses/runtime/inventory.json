@@ -3475,84 +3475,6 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "lifecycle-common-jvm-2.11.0.jar",
-      "artifact_sha256": "50a826ef0d1bd27ff384e4dd9d147bd1f343cc78d044f7b32a7ec6ce9b3fd2ba",
-      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0",
-      "notices": [
-        {
-          "bytes": 10175,
-          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-common/LICENSE.txt",
-          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-        }
-      ],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The Apache Software License, Version 2.0",
-            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/JetBrains/compose-multiplatform",
-        "sha256": "0fb681b0cbf0df024f7815bc107a878be8bcbdc3521085878245cda05ea9497d",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
-      "artifact_name": "lifecycle-runtime.aar",
-      "artifact_sha256": "add9ef2b1874d8dd5a8615c8930f9f54d3ddd69b2b2c9d83a226470ed401e32c",
-      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0",
-      "notices": [
-        {
-          "bytes": 10175,
-          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-runtime/LICENSE.txt",
-          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-        }
-      ],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The Apache Software License, Version 2.0",
-            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/JetBrains/compose-multiplatform",
-        "sha256": "4fad20a8369710a04bf449f4d2cf81bee947e05a8c8a6680f93dd322d5d465e4",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
-      "artifact_name": "lifecycle-runtime-compose.aar",
-      "artifact_sha256": "101ca4dc4e93a1a523f0db94b3360a7c05c8bbb34e0f314f59f113e913596eec",
-      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0",
-      "notices": [
-        {
-          "bytes": 10175,
-          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-runtime-compose/LICENSE.txt",
-          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-        }
-      ],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The Apache Software License, Version 2.0",
-            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/JetBrains/compose-multiplatform",
-        "sha256": "fe42777cf62cf3e5fe506b88f523aa032ca49e4609f06a8e81096c1f3206233d",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
       "artifact_name": "animation.aar",
       "artifact_sha256": "0642aff4e12eb2a7ab97f6e69d1378b0e62c8e9805b40c2461b902210ed0ee5b",
       "coordinate": "org.jetbrains.compose.animation:animation-android:1.13.0",
@@ -4106,7 +4028,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 172,
+  "resolved_input_count": 169,
   "status": "unreviewed",
   "variant": "release"
 }

@@ -145,9 +145,6 @@ io.coil-kt.coil3:coil-video:3.7.0 | The Apache License, Version 2.0
 io.github.g0dkar:qrcode-kotlin-android:4.5.0 | MIT
 javax.inject:javax.inject:1 | The Apache Software License, Version 2.0
 org.checkerframework:checker-qual:3.43.0 | The MIT License
-org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0 | The Apache Software License, Version 2.0
-org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0 | The Apache Software License, Version 2.0
-org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-android:1.13.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-core-android:1.13.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.foundation:foundation-android:1.13.0 | The Apache Software License, Version 2.0
