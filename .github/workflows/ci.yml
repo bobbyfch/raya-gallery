@@ -40,6 +40,8 @@ jobs:
       - name: Source, assets and regression checks
         run: |
           python3 scripts/check-launcher-icons.py
+          pip install --quiet pillow
+          python3 scripts/check-icon-visual.py
           python3 scripts/generate-iconoir-icons.py --check --base .
           python3 scripts/check-about-content.py
           python3 scripts/check-fast-browse.py

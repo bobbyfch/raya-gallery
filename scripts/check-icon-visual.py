@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Gerbang visual ikon launcher.
+
+Tes lama hanya memeriksa struktur XML, jadi ikon flat yang jelek
+tetap hijau. Gerbang ini me-render ikon terpilih pada ukuran
+launcher asli dan memeriksa hal yang mata lihat: bunga mengisi
+zona aman, kontras bunga lawan bidang cukup, dan tidak ada panel
+yang nyaris satu warna (flat/slop).
+"""
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+RES = ROOT / "app/src/main/res/drawable-nodpi"
+ICONS = [
+    "ic_launcher_foreground",
+    "ic_launcher_kirana_foreground",
+    "ic_launcher_aluna_foreground",
+    "ic_launcher_naya_foreground",
+    "ic_launcher_keira_foreground",
+    "ic_launcher_gold_foreground",
+]
+SIZES = [48, 72, 96, 144]
+
+
+def luminance(rgb):
+    def channel(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def main():
+    sheet = Image.new("RGB", (sum(SIZES) + 50, len(ICONS) * 154), (24, 24, 28))
+    draw = ImageDraw.Draw(sheet)
+    failures = []
+    for row, name in enumerate(ICONS):
+        path = RES / f"{name}.webp"
+        if not path.exists():
+            failures.append(f"{name}: raster hilang")
+            continue
+        icon = Image.open(path).convert("RGB")
+        # Bidang = warna sudut, bunga = piksel yang jauh dari bidang.
+        field = icon.getpixel((4, 4))
+        small = icon.resize((108, 108))
+        pixels = list(small.getdata())
+        flower = [p for p in pixels if sum(abs(a - b) for a, b in zip(p, field)) > 90]
+        coverage = len(flower) / len(pixels)
+        if not 0.18 <= coverage <= 0.62:
+            failures.append(f"{name}: cakupan bunga {coverage:.0%} di luar 18-62%")
+        if flower:
+            # Warna bunga representatif: piksel terang khas permukaan,
+            # bukan rata-rata yang ditarik bayangan bevel.
+            ranked = sorted(flower, key=luminance)
+            avg = ranked[int(len(ranked) * 0.85)]
+            ratio = (max(luminance(avg), luminance(field)) + 0.05) / (
+                min(luminance(avg), luminance(field)) + 0.05)
+            if ratio < 2.2:
+                failures.append(f"{name}: kontras bunga/bidang {ratio:.1f} < 2.2")
+        # Kedalaman: panel soft-depth punya banyak tingkat warna;
+        # flat vector hanya segelintir.
+        levels = len(set(icon.resize((72, 72)).getdata()))
+        if levels < 120:
+            failures.append(f"{name}: hanya {levels} tingkat warna, terbaca flat")
+        x = 10
+        for size in SIZES:
+            thumb = icon.resize((size, size), Image.LANCZOS)
+            # Mask squircle launcher.
+            mask = Image.new("L", (size, size), 0)
+            ImageDraw.Draw(mask).rounded_rectangle(
+                [0, 0, size - 1, size - 1], radius=size * 0.28, fill=255)
+            sheet.paste(thumb, (x, row * 154 + 5), mask)
+            x += size + 10
+    out = ROOT / "build/icon-visual-sheet.png"
+    out.parent.mkdir(exist_ok=True)
+    sheet.save(out)
+    if failures:
+        print("FAIL ikon visual:")
+        for failure in failures:
+            print("-", failure)
+        raise SystemExit(1)
+    print(f"PASS: 6 ikon lolos gerbang visual; sheet {out}")
+
+
+if __name__ == "__main__":
+    main()
