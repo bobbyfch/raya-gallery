@@ -402,14 +402,14 @@ internal fun RayaActionCancel(
 }
 
 private val editorDialogColors = darkColorScheme(
-    surface = Color(0xFF202023),
-    onSurface = Color(0xFFF5F4F1),
-    onSurfaceVariant = Color(0xFFBBB8BC),
-    primary = Color(0xFFBACBFF),
+    surface = Color(0xFF161D42),
+    onSurface = Color(0xFFF2F4FF),
+    onSurfaceVariant = Color(0xFFA6AED6),
+    primary = Color(0xFF8195E7),
     onPrimary = Color(0xFF182341),
-    secondaryContainer = Color(0xFF31343D),
-    onSecondaryContainer = Color(0xFFF2F0F3),
-    outlineVariant = Color(0xFF5A585D),
+    secondaryContainer = Color(0xFF1E2757),
+    onSecondaryContainer = Color(0xFFF2F4FF),
+    outlineVariant = Color(0xFF2E3763),
     error = Color(0xFFFFB4AB),
 )
 

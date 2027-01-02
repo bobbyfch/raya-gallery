@@ -24,29 +24,29 @@
       "resource": "ic_launcher",
       "backgroundResource": "ic_launcher_background",
       "background": [
-        "2948B8",
-        "111B42"
+        "FFFFFF",
+        "F7F8FC"
       ],
       "petals": [
         [
-          "BAC7F4",
-          "8699E8"
+          "2948B8",
+          "1F3899"
         ],
         [
-          "B5C3F3",
-          "8699E8"
+          "2847B5",
+          "1F3899"
         ],
         [
-          "A9B8F0",
-          "8699E8"
+          "2643AE",
+          "1F3899"
         ],
         [
-          "A6B6EF",
-          "8699E8"
+          "2542AC",
+          "1F3899"
         ],
         [
-          "B3C1F2",
-          "8699E8"
+          "2846B4",
+          "1F3899"
         ]
       ],
       "default": true,
@@ -54,29 +54,29 @@
       "accent": "Samudra",
       "night": {
         "background": [
-          "2948B8",
-          "101C43"
+          "131A3A",
+          "0B1026"
         ],
         "petals": [
           [
-            "BAC7F4",
-            "8699E8"
+            "8195E7",
+            "5E81E8"
           ],
           [
-            "B5C3F3",
-            "8699E8"
+            "7E93E7",
+            "5E81E8"
           ],
           [
-            "A9B8F0",
-            "8699E8"
+            "768EE7",
+            "5E81E8"
           ],
           [
-            "A6B6EF",
-            "8699E8"
+            "748DE7",
+            "5E81E8"
           ],
           [
-            "B3C1F2",
-            "8699E8"
+            "7C92E7",
+            "5E81E8"
           ]
         ]
       }

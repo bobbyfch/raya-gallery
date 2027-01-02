@@ -7,7 +7,10 @@ import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import android.os.Build
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -301,10 +304,23 @@ internal fun rememberRayaColorScheme(
     val systemDark = isSystemInDarkTheme()
     val dark = isDarkTheme(themeMode, systemDark)
     val amoled = themeMode == ThemeMode.Amoled
-    return remember(dark, amoled, accentMode, customArgb, highContrast) {
-        // Tepat enam warna tema Kala; Material You tidak ditawarkan dan
-        // nilai lama dimigrasi ke Nila di AccentMode.fromStored.
-        val colors = rayaPresetColors(accentMode, customArgb, dark, amoled)
+    val context = LocalContext.current
+    val dynamic = if (accentMode == AccentMode.MaterialYou &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
+    return remember(dark, amoled, accentMode, customArgb, highContrast, dynamic) {
+        // Material You: skema dinamis wallpaper (Android 12+); di bawah
+        // itu jatuh ke Nila kalav2. AMOLED memaksa permukaan hitam.
+        val colors = when {
+            dynamic != null && amoled -> dynamic.copy(
+                background = Color.Black, surface = Color.Black,
+                surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
+            )
+            dynamic != null -> dynamic
+            else -> rayaPresetColors(accentMode, customArgb, dark, amoled)
+        }
         if (highContrast) colors.copy(
             onBackground = if (dark) Color.White else Color.Black,
             onSurface = if (dark) Color.White else Color.Black,
@@ -359,7 +375,6 @@ fun RayaTheme(
     // mengalah. MotionScheme expressive hanya saat gerak Penuh; Ringan
     // dan Mati (termasuk reduce-motion sistem) memakai standard agar
     // komponen Material bawaan ikut tenang.
-    val hazeState = dev.chrisbanes.haze.rememberHazeState()
     MaterialExpressiveTheme(
         colorScheme = finalColors,
         shapes = RayaShapes,
@@ -374,8 +389,16 @@ fun RayaTheme(
             LocalContentColor provides finalColors.onBackground,
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
-            com.limaraya.raya.ui.components.LocalRayaHazeState provides hazeState,
-            content = content,
+            content = {
+                com.wexpa.liquidglass.LiquidGlassTheme(
+                    dark = finalColors.background.luminance() < 0.5f,
+                    background = finalColors.background,
+                    clarity = 0.35f,
+                    reduceTransparency = if (settings.highContrast) 1f else 0f,
+                    increaseContrast = if (settings.highContrast) 1f else 0f,
+                    content = content,
+                )
+            },
         )
     }
 }

@@ -850,7 +850,7 @@ private fun DockedActionBar(
     // gestur, radius penuh, border hairline, bayangan rapat. Glass
     // hanya di pill ini; seleksi/kontras tinggi solid geometri sama.
     val palette = MaterialTheme.colorScheme
-    val glassActive = glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null
+    val glassActive = glassEnabled && !highContrast && !opaque
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier.fillMaxWidth()

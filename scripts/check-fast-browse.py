@@ -196,7 +196,7 @@ assert 'implementation(libs.kyant.backdrop)' not in (root.parents[6] / "app/buil
 # Restore 1.0's single dock glass without sampling for selection/rail/high contrast.
 bottom_bar = (root / "ui/components/BottomBar.kt").read_text()
 dock = bottom_bar.split("private fun DockedActionBar(", 1)[1].split("fun RegisterSelection(", 1)[0]
-assert "glassEnabled && !highContrast && !opaque && LocalRayaHazeState.current != null" in dock
+assert "glassEnabled && !highContrast && !opaque" in dock
 assert "if (glassActive) Modifier.rayaBarGlass(enabled = true)" in dock
 assert "palette.surface.copy(alpha = 0.97f)" in dock
 assert "bottom = navBottom + DockGeometry.outerBottom" in dock
@@ -204,15 +204,11 @@ assert "opaque = mode == BottomBarMode.Seleksi" in bottom_bar
 assert "DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale()), opaque = true)" in bottom_bar
 assert "val homeGlassEnabled = atHome && !useRail && !hideTabNavigation &&" in main
 assert "vmSelected.isEmpty() && !prefs.settings.highContrast" in main
-assert ".then(if (homeGlassEnabled) Modifier.rayaGlassSource() else Modifier)" in main
 assert "glassEnabled = homeGlassEnabled" in main
-assert "rememberHazeState(" in (root / "ui/theme/Theme.kt").read_text()
+assert "LiquidGlassTheme(" in (root / "ui/theme/Theme.kt").read_text()
 glass = (root / "ui/components/RayaGlass.kt").read_text()
-assert "fallbackColor(surface)" in glass and "backgroundColor(surface)" in glass
-assert "HazeSourceRetention.ClearWhenUnavailable" in glass
-assert "ambientResponse(0f)" in glass and "whitePoint(-0.23f)" in glass
-assert "if (dark) 0.72f else 0.66f" in glass
-assert "whitePoint(GlassDefaults.whitePoint)" in glass
+assert "glassEffect(" in glass and "Glass.Regular.clarity(0.35f)" in glass
+assert "haze" not in glass.lower()
 # Reference sRGB tint calculation only (not GPU output). Check normal and
 # monochrome neutral foregrounds against adversarial black/white photos.
 def srgb_lum(rgb):

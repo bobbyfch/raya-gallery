@@ -33,7 +33,7 @@ Raya works offline on Android 11 and later. No account or ads.
 
 ## Development candidate
 
-**1.2.1** aligns Raya with Kala: floating liquid-glass navigation with a gliding spring indicator, left-aligned titles, six Kala colors with matching launcher icons, rounder Kala icons, and five soft plush Limaraya mascot avatars (about 32 KB total). [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
+**1.3.0** brings the fat kalav2 flower (centre hole, red logo dot) to the launcher and every in-app motif, real refractive liquid glass on the floating dock, Material You dynamic color beside the six kalav2 theme colors, and five soft plush Limaraya mascot avatars (about 32 KB total). [Engineering and QA status](docs/NEXT-GENERATION-2027.md).
 
 ## Install
 

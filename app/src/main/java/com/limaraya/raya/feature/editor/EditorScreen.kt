@@ -190,7 +190,7 @@ private val EditPanel = Color(0xFF1B1B1B)
 private val EditBorder = Color(0xFF333333)
 private val EditInk = Color(0xFFF5F5F5)
 private val EditMuted = Color(0xFFB2B2B2)
-private val EditBlue = Color(0xFFBACBFF)
+private val EditBlue = Color(0xFF8195E7)
 // Editor canvas is always dark, so its floating circles use the panel
 // colour at chrome alpha with a white hairline instead of the theme surface.
 private val EditChromeContainer = EditPanel.copy(alpha = Bloom.chromeAlphaDark)

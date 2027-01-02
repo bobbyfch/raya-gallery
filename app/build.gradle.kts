@@ -176,8 +176,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.code.scanner)
     implementation(libs.qrcode.kotlin)
-    implementation(libs.haze)
-    implementation(libs.haze.glass)
+    implementation(libs.liquidglass)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
     // Host-JVM implementation of Android's org.json API.

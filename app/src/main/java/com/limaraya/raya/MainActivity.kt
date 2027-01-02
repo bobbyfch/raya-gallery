@@ -202,7 +202,6 @@ import com.limaraya.raya.feature.collections.BatchFileSession
 import com.limaraya.raya.feature.collections.SelectionTransferSession
 import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
-import com.limaraya.raya.ui.components.rayaGlassSource
 import com.limaraya.raya.ui.components.rayaTabEnter
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -1798,7 +1797,6 @@ private fun RayaApp(
                                 .fillMaxSize()
                                 .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
                                 .then(if (railOnly) Modifier.navigationBarsPadding() else Modifier)
-                                .then(if (homeGlassEnabled) Modifier.rayaGlassSource() else Modifier)
                                 .homeTabSwipe(
                                     enabled = prefs.settings.swipeBetweenTabs && atHome && !hasTransientPanel && !reviewingMediaScope && incoming == null &&
                                         vmSelected.isEmpty() && !hideTabNavigation &&

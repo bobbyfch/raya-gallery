@@ -329,15 +329,18 @@ internal fun ThemeColorPicker(
     onPick: (AccentMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Enam warna tema tetap ditawarkan walau avatar kini lima:
-        // Nila (biru induk) tidak punya avatar pasangan, tetap pilihan.
+    BoxWithConstraints(modifier) {
+    val slot = ((maxWidth - 8.dp * (AccentMode.offered.size - 1)) /
+        AccentMode.offered.size).coerceAtMost(48.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Material You + enam warna kalav2; slot adaptif agar tujuh
+        // swatch tidak mepet di dialog sempit.
         AccentMode.offered.forEach { accent ->
             val isSelected = accent == selected
             val seed = accentSeedArgb(accent, 0L)?.let { Color(it) }
                 ?: MaterialTheme.colorScheme.primary
             Box(
-                Modifier.size(48.dp).rippleClip(CircleShape)
+                Modifier.size(slot).rippleClip(CircleShape)
                     .clickable(role = Role.RadioButton) { if (!isSelected) onPick(accent) }
                     .semantics {
                         this.selected = isSelected
@@ -352,7 +355,7 @@ internal fun ThemeColorPicker(
                     spring(dampingRatio = 0.62f, stiffness = 520f), label = "swatchPop",
                 )
                 Box(
-                    Modifier.size(44.dp).graphicsLayer { scaleX = swatchScale; scaleY = swatchScale }
+                    Modifier.size(slot - 4.dp).graphicsLayer { scaleX = swatchScale; scaleY = swatchScale }
                         .clip(CircleShape).background(seed)
                         .then(
                             if (isSelected) Modifier.border(
@@ -370,4 +373,5 @@ internal fun ThemeColorPicker(
             }
         }
     }
+}
 }

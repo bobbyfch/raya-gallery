@@ -36,15 +36,17 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual(OLD, ids)
         self.assertEqual(self.catalog['default'],'Blue')
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
-        self.assertEqual(self.rows[0]['background'],['2948B8','111B42'])
-        # Picker fields are never white/near-white, day or night (Bobby,
-        # 25 Dec 2026). The retired white MonoBlue alias stays registered
-        # for migration but is not selectable.
+        self.assertEqual(self.rows[0]['background'],['FFFFFF','F7F8FC'])
+        # Default kalav2 sits on white by day; other picker fields are
+        # never white/near-white. Night fields are never white.
         def near_white(hex6):
             return all(int(hex6[i:i+2],16) >= 0xE8 for i in (0,2,4))
         for v in self.rows:
+            if v['selectable'] and v['id'] != 'Blue':
+                for stop in v['background']:
+                    self.assertFalse(near_white(stop), (v['id'], stop))
             if v['selectable']:
-                for stop in v['background'] + v['night']['background']:
+                for stop in v['night']['background']:
                     self.assertFalse(near_white(stop), (v['id'], stop))
         white=next(v for v in self.rows if v['id']=='MonoBlue')
         self.assertFalse(white['selectable'])
@@ -76,12 +78,12 @@ class LauncherIconsTest(unittest.TestCase):
                     self.assertTrue((RES/'drawable'/f'{ref}.xml').exists())
                 fg=ElementTree.parse(RES/'drawable'/f"{row['resource']}_foreground.xml")
                 paths=fg.findall('path')
-                self.assertEqual(len(paths),5)
+                self.assertEqual(len(paths),2 if row["default"] else 1)
                 d=[path.get(A+'pathData') for path in paths]
-                if row['default']: expected=d
-                self.assertEqual(d,expected)
-                coords=[float(x) for path in d for x in re.findall(r'-?\d+\.\d+',path)]
-                self.assertGreaterEqual(min(coords),21)
+                if row['default']: expected=d[0]
+                self.assertEqual(d[0],expected)
+                coords=[float(x) for path in d for x in re.findall(r'(?:M|A[^Z]*?)(\d+\.\d+),(\d+\.\d+)',path) for x in x]
+                self.assertGreaterEqual(min(coords),14)
                 self.assertLessEqual(max(coords),87)
                 self.assertTrue(all(path.get(A+'strokeColor') is None for path in paths))
 
@@ -111,7 +113,9 @@ class LauncherIconsTest(unittest.TestCase):
                 bg_xml=ElementTree.parse(night_dir/f'{bg}.xml').getroot()
                 fg_xml=ElementTree.parse(night_dir/f'{fg}.xml').getroot()
                 self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
-                self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
+                expected_paint=[('#'+v['night']['petals'][0][0], '#'+v['night']['petals'][-1][1])]
+                if v['id']=='Blue': expected_paint.append(('#E63A2E','#C6281E'))
+                self.assertEqual(paint(fg_xml),expected_paint)
         self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
         self.assertEqual(len(expected),40)
         appearance={'Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09','MonoBlue','Gold','Sarah','Kirana','Aluna','Naya','Keira'}

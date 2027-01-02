@@ -75,8 +75,8 @@ class PersonaTest {
             welcomeSuggestedAccent(migrated, AccentMode.Samudra, true),
         )
         // Enam warna tema tetap ditawarkan, termasuk Nila.
-        assertEquals(6, AccentMode.offered.size)
-        assertEquals(AccentMode.Samudra, AccentMode.offered.first())
+        assertEquals(7, AccentMode.offered.size)
+        assertEquals(AccentMode.MaterialYou, AccentMode.offered.first())
     }
 
     @Test

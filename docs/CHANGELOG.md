@@ -1,5 +1,11 @@
 # Raya Gallery
 
+## v1.3.0 — Bunga baru, kaca asli
+
+- 🌼 The fat kalav2 flower with its centre hole and red logo dot replaces the old five-petal mark everywhere: launcher, splash, notification, loading and in-app motifs.
+- 🫧 Real refractive liquid glass (shayann07/liquidglass) on the floating dock, replacing blur-only glass.
+- 🎨 Material You dynamic color joins the six kalav2 theme colors.
+
 ## v1.2.2 — Room to breathe
 
 - 🧸 Avatar picker circles now size to the dialog, so the five plush friends no longer crowd or clip.

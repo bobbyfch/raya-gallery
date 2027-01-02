@@ -99,7 +99,7 @@ fun Modifier.pressScale(
     }
 }
 
-/** Reuse the exact five-petal launcher silhouette (negative centre).
+/** Bunga gemuk kalav2 persis master (lubang tengah evenodd).
  * The 108dp adaptive asset includes mask-safe padding; compensate only for
  * that transparent space and keep the in-app mark theme tinted. */
 @Composable
@@ -111,7 +111,7 @@ fun FlowerMotif(
     Icon(
         painter = painterResource(com.limaraya.raya.R.drawable.ic_launcher_monochrome),
         contentDescription = null,
-        modifier = modifier.graphicsLayer { scaleX = 1.75f; scaleY = 1.75f },
+        modifier = modifier.graphicsLayer { scaleX = 1.8f; scaleY = 1.8f },
         tint = color.copy(alpha = color.alpha * alpha.coerceIn(0f, 1f)),
     )
 }

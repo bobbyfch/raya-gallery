@@ -1868,8 +1868,8 @@ private fun AccentRow(
             AccentMode.offered.forEach { mode ->
                 // Swatch menampilkan seed Kala persis sebagai identitas;
                 // skema Material-nya disesuaikan kontras di accentScheme.
-                val seed = Color(requireNotNull(accentSeedArgb(mode, 0L)))
                 val palette = rememberRayaColorScheme(themeMode, mode, 0L, highContrast)
+                val seed = accentSeedArgb(mode, 0L)?.let { Color(it) } ?: palette.primary
                 Column(
                     Modifier
                         .width(76.dp)

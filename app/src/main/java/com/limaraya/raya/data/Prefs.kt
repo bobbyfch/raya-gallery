@@ -78,8 +78,9 @@ enum class AccentMode {
         }
 
     companion object {
-        /** Enam warna tema yang ditawarkan; urutan = urutan picker. */
+        /** Material You + enam warna kalav2; urutan = urutan picker. */
         val offered: List<AccentMode> = listOf(
+            MaterialYou,
             Samudra, BenangMerah, Matahari, Glasier, RuangHijau, CahayaPersik,
         )
 
@@ -89,7 +90,8 @@ enum class AccentMode {
          * monokrom, dan biru-biru lain jatuh ke warna Langit.
          */
         fun fromStored(name: String?): AccentMode? = when (name) {
-            "Samudra", "Limaraya", "MaterialYou", "Kustom", "Monokrom",
+            "MaterialYou" -> MaterialYou
+            "Samudra", "Limaraya", "Kustom", "Monokrom",
             "Langit", "BiruMalam", "Indigo", "Arang" -> Samudra
             "BenangMerah", "Delima", "Burgundy" -> BenangMerah
             "Matahari", "Kunyit", "Senja", "Oranye" -> Matahari

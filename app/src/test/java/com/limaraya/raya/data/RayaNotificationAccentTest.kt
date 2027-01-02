@@ -19,7 +19,7 @@ class RayaNotificationAccentTest {
             AccentMode.Glasier to 0xFF8195E7,
             AccentMode.RuangHijau to 0xFFFF7A66,
         )
-        assertEquals(AccentMode.offered.toSet(), expected.keys)
+        assertEquals(AccentMode.offered.toSet() - AccentMode.MaterialYou, expected.keys)
         for ((mode, argb) in expected) {
             assertEquals(argb.toInt(), notificationAccentArgb(mode, 0L))
         }

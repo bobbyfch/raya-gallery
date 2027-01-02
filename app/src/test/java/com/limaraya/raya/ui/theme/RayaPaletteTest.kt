@@ -33,7 +33,7 @@ class RayaPaletteTest {
         }
         assertEquals(
             listOf(0xFF2948B8L, 0xFFE63A2EL, 0xFF131A3AL, 0xFF8195E7L, 0xFFFF7A66L, 0xFFFFB25EL),
-            AccentMode.offered.map { accentSeedArgb(it, 0) },
+            (AccentMode.offered - AccentMode.MaterialYou).map { accentSeedArgb(it, 0) },
         )
     }
 
