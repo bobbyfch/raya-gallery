@@ -85,9 +85,12 @@ internal fun resolveUpdate(installedCode: Long, status: Int, body: String): Upda
     else UpdateCheck.UpToDate
 }
 
-/** Cek otomatis maksimal sekali sehari. */
-fun shouldAutoCheck(lastCheckMs: Long, nowMs: Long): Boolean =
-    nowMs - lastCheckMs >= 24 * 60 * 60 * 1000L
+/**
+ * Cek otomatis tiap buka pertama (cold start), kata Bobby 2 Jan 2027:
+ * update harus langsung muncul, bukan menunggu throttle harian.
+ * Saklar updateAutoCheck di pengaturan tetap dihormati pemanggil.
+ */
+fun shouldAutoCheck(lastCheckMs: Long, nowMs: Long): Boolean = true
 
 object Updater {
     private fun prefs(context: Context) =

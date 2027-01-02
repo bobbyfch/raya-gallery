@@ -670,7 +670,7 @@ private fun RayaApp(
     LaunchedEffect(lockSettings != null) {
         val settings = lockSettings ?: return@LaunchedEffect
         if (!settings.updateAutoCheck) return@LaunchedEffect
-        delay(1_500)
+        delay(600)
         if (!shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())) return@LaunchedEffect
         val result = Updater.checkStatus(context)
         if (result is com.limaraya.raya.data.UpdateCheck.Available) {

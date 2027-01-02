@@ -35,7 +35,7 @@ class UpdaterTest {
     @Test fun errorsAndCooldown() {
         assertEquals(UpdateCheck.ManifestUnavailable, resolveUpdate(1, 404, ""))
         for (code in listOf(403, 429, 503)) assertEquals(UpdateCheck.ServerError(code), resolveUpdate(1, code, body))
-        assertFalse(shouldAutoCheck(10, 100))
+        assertTrue(shouldAutoCheck(10, 100))
         assertTrue(shouldAutoCheck(10, 86400010))
     }
 }
