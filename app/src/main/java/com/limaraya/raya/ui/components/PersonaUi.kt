@@ -1,14 +1,9 @@
 package com.limaraya.raya.ui.components
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -292,14 +287,18 @@ private fun AvatarChoiceTile(
             ) {
                 PersonaAvatarCircle(persona, 52.dp)
             }
-            Box(Modifier.align(Alignment.BottomEnd)) {
-            AnimatedVisibility(
-                visible = selected,
-                enter = scaleIn(spring(dampingRatio = 0.58f, stiffness = 560f)) + fadeIn(),
-                exit = scaleOut() + fadeOut(),
-            ) {
+            val badgeScale by animateFloatAsState(
+                if (selected) 1f else 0f,
+                spring(dampingRatio = 0.58f, stiffness = 560f), label = "avatarBadge",
+            )
+            if (badgeScale > 0.01f) {
                 Box(
-                    Modifier.size(20.dp).clip(CircleShape).background(colors.primary)
+                    Modifier.align(Alignment.BottomEnd)
+                        .graphicsLayer {
+                            scaleX = badgeScale; scaleY = badgeScale
+                            alpha = badgeScale.coerceIn(0f, 1f)
+                        }
+                        .size(20.dp).clip(CircleShape).background(colors.primary)
                         .border(2.dp, colors.surface, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -308,7 +307,6 @@ private fun AvatarChoiceTile(
                         Modifier.size(13.dp), tint = colors.onPrimary,
                     )
                 }
-            }
             }
         }
         Text(
