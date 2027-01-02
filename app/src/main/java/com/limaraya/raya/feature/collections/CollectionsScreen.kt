@@ -1752,7 +1752,7 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
             val textWidth = with(density) {
                 measurer.measure(shelf.label, labelStyle).size.width.toDp()
             }
-            maxOf(44.dp, textWidth + 22.dp)
+            maxOf(60.dp, textWidth + 22.dp)
         }
         Box(Modifier.horizontalScroll(scroll)) {
         // Pill aktif meluncur spring antar-rak, sama seperti dock.

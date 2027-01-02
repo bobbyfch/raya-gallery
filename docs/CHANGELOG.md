@@ -1,5 +1,9 @@
 # Raya Gallery
 
+## v1.3.3 — Panel Sumber AI
+
+- ✨ AI sources header is now one summary panel: big count, thin progress, one-word status. No more disclaimer paragraphs and stat chips.
+
 ## v1.3.2 — Ikon utuh, update langsung, long shot aman
 
 - 🌼 Launcher flower now sits inside the adaptive-icon safe zone, so HyperOS and other masks no longer crop it.

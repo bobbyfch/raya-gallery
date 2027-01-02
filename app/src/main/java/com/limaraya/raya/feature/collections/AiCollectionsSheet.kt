@@ -139,14 +139,22 @@ internal fun AiCollectionsContent(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (embedded) {
-                Text(
-                    t("From metadata hints on this device. Labels can be wrong.",
-                        "Dari petunjuk metadata di perangkat ini. Label bisa keliru."),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (embedded && index != null && groups.isNotEmpty()) {
+                AiSummaryPanel(
+                    labelled = index?.labelled ?: 0,
+                    sources = groups.size,
+                    scanned = scanned,
+                    total = total,
+                    unreadable = unreadableCount,
+                    statusText = when {
+                        active -> t("Grouping…", "Mengelompokkan…")
+                        queued && !paused -> t("Queued", "Antre")
+                        paused -> t("Paused", "Dijeda")
+                        status == AutoScanStatus.Failed -> t("Stopped", "Terhenti")
+                        else -> null
+                    },
                 )
-            } else CollectionSheetHeader(
+            } else if (!embedded) CollectionSheetHeader(
                 icon = R.drawable.ic_raya_sparkle_light,
                 title = t("AI sources", "Sumber AI"),
                 subtitle = t("From metadata hints", "Dari petunjuk metadata"),
@@ -201,16 +209,6 @@ internal fun AiCollectionsContent(
                             cancelText = t("Pause", "Jeda"),
                         ) { AutoCollections.pause(context) }
                     }
-                    if (queued && !paused) {
-                        Text(t("Waiting to continue…", "Menunggu giliran…"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (status == AutoScanStatus.Failed && !paused) {
-                        Text(t("Scan stopped. Retry to continue.", "Pemindaian terhenti. Coba lagi."),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     if (paused && !active) {
                         CollectionHeroPanel(
                             headline = t("Automatic grouping paused", "Pengelompokan otomatis dijeda"),
@@ -223,12 +221,6 @@ internal fun AiCollectionsContent(
                             icon = R.drawable.ic_raya_sparkle_light,
                         ) { AutoCollections.resume(context, AutoScanPhase.Ai) }
                     }
-                    if (unreadableCount > 0) {
-                        Text(t("$unreadableCount files could not be read.",
-                            "$unreadableCount file tidak bisa dibaca."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     if (!active && !queued && unreadableCount == 0 && scanned > 0 && groups.isEmpty() && scanned >= total) {
                         CollectionEmptyPanel(
                             icon = R.drawable.ic_sparkles_editor,
@@ -238,14 +230,6 @@ internal fun AiCollectionsContent(
                         )
                     }
                     if (groups.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val files = index?.labelled ?: 0
-                            CollectionStatChip(t(
-                                "${groups.size} sources · $files files",
-                                "${groups.size} sumber · $files file"))
-                            if (scanned < total) CollectionStatChip(
-                                t("$scanned/$total checked", "$scanned/$total dicek"))
-                        }
                         LazyColumn(
                             Modifier.fillMaxWidth().heightIn(max = if (embedded) 560.dp else 400.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -379,4 +363,87 @@ private fun aiActionLabel(action: AiCollectionAction): String = when (action) {
     AiCollectionAction.Generated -> t("Generated", "Dihasilkan")
     AiCollectionAction.Edited -> t("Edited", "Diedit")
     AiCollectionAction.Uncertain -> t("Uncertain", "Tidak pasti")
+}
+
+/**
+ * Panel ringkasan Sumber AI: angka besar yang bicara, progres tipis,
+ * status satu kata. Disclaimer cukup sebaris kecil di bawah angka,
+ * bukan paragraf pembuka.
+ */
+@Composable
+private fun AiSummaryPanel(
+    labelled: Int,
+    sources: Int,
+    scanned: Int,
+    total: Int,
+    unreadable: Int,
+    statusText: String?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.primaryContainer.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column {
+                    Text(
+                        "$labelled",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = colors.onPrimaryContainer,
+                    )
+                    Text(
+                        t("files from $sources AI sources", "file dari $sources sumber AI"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onPrimaryContainer.copy(alpha = 0.75f),
+                    )
+                }
+                if (statusText != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.size(8.dp).clip(RoundedCornerShape(50))
+                                .background(colors.primary),
+                        )
+                        Text(
+                            statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+            if (total > 0 && scanned < total) {
+                LinearProgressIndicator(
+                    progress = { scanned.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = colors.primary,
+                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.15f),
+                )
+                Text(
+                    t("$scanned of $total checked", "$scanned dari $total dicek") +
+                        if (unreadable > 0) t(
+                            " · $unreadable unreadable", " · $unreadable tak terbaca") else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPrimaryContainer.copy(alpha = 0.65f),
+                )
+            }
+            Text(
+                t("From on-device metadata hints. Labels can be wrong.",
+                    "Dari petunjuk metadata di perangkat. Label bisa keliru."),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onPrimaryContainer.copy(alpha = 0.55f),
+            )
+        }
+    }
 }
