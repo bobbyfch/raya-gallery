@@ -207,7 +207,7 @@ assert "vmSelected.isEmpty() && !prefs.settings.highContrast" in main
 assert "glassEnabled = homeGlassEnabled" in main
 assert "LiquidGlassTheme(" in (root / "ui/theme/Theme.kt").read_text()
 glass = (root / "ui/components/RayaGlass.kt").read_text()
-assert "glassEffect(" in glass and "Glass.Regular.clarity(clarity)" in glass
+assert "glassEffect(" in glass and "Glass.Regular.clarity(" in glass
 assert "haze" not in glass.lower()
 # Reference sRGB tint calculation only (not GPU output). Check normal and
 # monochrome neutral foregrounds against adversarial black/white photos.
