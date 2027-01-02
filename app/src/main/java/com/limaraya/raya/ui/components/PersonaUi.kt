@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -145,16 +146,30 @@ internal fun AvatarPickerSections(
         modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-            RayaPersona.members.forEach { persona ->
-                Box(Modifier.weight(1f)) {
-                    AvatarChoiceTile(
-                        persona = persona,
-                        selected = !ownPhotoSelected && persona == selectedPersona,
-                        onPick = { onPick(persona, AvatarMode.Orang) },
-                        hapticsEnabled = hapticsEnabled,
-                        hapticIntensity = hapticIntensity,
-                    )
+        // Lingkaran adaptif dari lebar nyata: di dialog sempit tile
+        // hanya ~47dp, lingkaran tetap 52dp kemarin mepet dan ring
+        // terpilih kepotong tepi (vonis Bobby 2 Jan 2027 siang).
+        // Tanpa kartu per tile; napas datang dari gap + lingkaran
+        // yang selalu muat dengan sisa ruang di kedua sisi.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 8.dp
+            val tileWidth = (maxWidth - gap * 4) / 5
+            val circleSize = (tileWidth - 8.dp).coerceIn(38.dp, 52.dp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                RayaPersona.members.forEach { persona ->
+                    Box(Modifier.weight(1f)) {
+                        AvatarChoiceTile(
+                            persona = persona,
+                            circleSize = circleSize,
+                            selected = !ownPhotoSelected && persona == selectedPersona,
+                            onPick = { onPick(persona, AvatarMode.Orang) },
+                            hapticsEnabled = hapticsEnabled,
+                            hapticIntensity = hapticIntensity,
+                        )
+                    }
                 }
             }
         }
@@ -229,6 +244,7 @@ private fun AvatarPillChoice(
 @Composable
 private fun AvatarChoiceTile(
     persona: RayaPersona,
+    circleSize: androidx.compose.ui.unit.Dp,
     selected: Boolean,
     onPick: () -> Unit,
     hapticsEnabled: Boolean,
@@ -238,28 +254,16 @@ private fun AvatarChoiceTile(
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionMode.current
     val pop by animateFloatAsState(
-        if (selected && motion == MotionMode.Penuh) 1.07f else 1f,
+        if (selected && motion == MotionMode.Penuh) 1.05f else 1f,
         if (motion == MotionMode.Penuh) spring(dampingRatio = 0.62f, stiffness = 520f)
         else motionSpec(motion),
         label = "avatarPop",
-    )
-    val tileBg by animateColorAsState(
-        if (selected) colors.primaryContainer.copy(alpha = 0.72f)
-        else colors.surfaceContainerLow,
-        motionEffectsSpec(motion), label = "avatarTileBg",
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
         modifier = Modifier.fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .background(tileBg)
-            .then(
-                if (selected) Modifier.border(
-                    1.5.dp, colors.primary.copy(alpha = 0.55f),
-                    androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                ) else Modifier,
-            )
             .selectable(selected = selected, role = Role.RadioButton) {
                 if (!selected) {
                     if (hapticsEnabled) haptics.performHapticFeedback(
@@ -271,21 +275,21 @@ private fun AvatarChoiceTile(
                 contentDescription = t(
                     "Mascot avatar ${persona.label}", "Avatar maskot ${persona.label}")
             }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 6.dp),
     ) {
         Box(
             Modifier.graphicsLayer { scaleX = pop; scaleY = pop },
             contentAlignment = Alignment.BottomEnd,
         ) {
             Box(
-                Modifier.size(52.dp).clip(CircleShape)
+                Modifier.size(circleSize).clip(CircleShape)
                     .then(
                         if (selected) Modifier.border(2.5.dp, colors.primary, CircleShape)
                         else Modifier.border(1.dp, colors.outlineVariant, CircleShape),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                PersonaAvatarCircle(persona, 52.dp)
+                PersonaAvatarCircle(persona, circleSize)
             }
             val badgeScale by animateFloatAsState(
                 if (selected) 1f else 0f,

@@ -554,10 +554,10 @@ private fun ProfileEditDialog(
                                 .background(personaRingColor(draftPersona)),
                         )
                         Text(
-                            t("Match color to avatar", "Samakan warna dengan avatar"),
+                            t("Match avatar color", "Samakan warna avatar"),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         androidx.compose.material3.Switch(
                             checked = matchColorPending,

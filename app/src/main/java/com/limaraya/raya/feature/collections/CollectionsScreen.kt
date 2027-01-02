@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.selected
 import com.limaraya.raya.data.OrganizeStore
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -40,6 +40,7 @@ import com.limaraya.raya.ui.components.RayaSegmented
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.evalSmartAlbum
 import com.limaraya.raya.data.DeleteBehavior
@@ -1730,38 +1731,54 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
     // Rak Kamu = pill segmented kalav2, bukan underline ala media
     // sosial: track tonal, aktif pill Biru Rumah teks putih.
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter, vertical = Bloom.step)
+        Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.step)
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceContainerHigh)
-            .padding(Bloom.fine),
+            .padding(3.dp),
     ) {
-        // Lebar item dihitung, bukan weight di dalam horizontalScroll:
-        // weight butuh lebar terbatas, scroll memberi lebar tak terbatas.
+        // Lebar item intrinsik dari teks terukur (tren segmented
+        // kekinian): label panjang seperti "Collections" dapat ruang
+        // lebih, label pendek tidak menimbun ruang. Lebar sama rata
+        // kemarin memotong Collections jadi "Collecti" di POCO F6.
         // Font besar memperlebar item dan track mulai bergeser.
         val shelves = LibraryShelf.entries
-        val fontScale = LocalDensity.current.fontScale
-        val distributed = (maxWidth - Bloom.fine * (shelves.size - 1)) / shelves.size
-        val itemWidth = maxOf(distributed, 56.dp * fontScale.coerceAtLeast(1f))
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        )
+        val density = LocalDensity.current
+        val itemWidths = shelves.map { shelf ->
+            val textWidth = with(density) {
+                measurer.measure(shelf.label, labelStyle).size.width.toDp()
+            }
+            maxOf(44.dp, textWidth + 22.dp)
+        }
         Box(Modifier.horizontalScroll(scroll)) {
         // Pill aktif meluncur spring antar-rak, sama seperti dock.
         val motion = LocalMotionMode.current
         val selectedIndex = shelves.indexOf(selected).coerceAtLeast(0)
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val physical = if (rtl) shelves.lastIndex - selectedIndex else selectedIndex
-        val indicator by animateFloatAsState(
-            physical.toFloat(),
+        val physicalWidths = if (rtl) itemWidths.reversed() else itemWidths
+        val physicalIndex = if (rtl) shelves.lastIndex - selectedIndex else selectedIndex
+        val targetOffset = physicalWidths.take(physicalIndex)
+            .fold(0.dp) { acc, w -> acc + w + Bloom.fine }
+        val indicatorOffset by animateDpAsState(
+            targetOffset,
             if (motion == MotionMode.Penuh) spring(dampingRatio = 0.84f, stiffness = 460f)
             else snap(),
-            label = "shelfIndicator",
+            label = "shelfIndicatorOffset",
         )
-        val density = LocalDensity.current
+        val indicatorWidth by animateDpAsState(
+            itemWidths[selectedIndex],
+            if (motion == MotionMode.Penuh) spring(dampingRatio = 0.84f, stiffness = 460f)
+            else snap(),
+            label = "shelfIndicatorWidth",
+        )
         Box(
             Modifier.offset {
-                    IntOffset(
-                        with(density) { ((itemWidth + Bloom.fine) * indicator).roundToPx() }, 0,
-                    )
+                    IntOffset(with(density) { indicatorOffset.roundToPx() }, 0)
                 }
-                .width(itemWidth).heightIn(min = Bloom.target)
+                .width(indicatorWidth).heightIn(min = Bloom.target)
                 .clip(RoundedCornerShape(50))
                 .background(colors.primary),
         )
@@ -1770,7 +1787,7 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        shelves.forEach { shelf ->
+        shelves.forEachIndexed { index, shelf ->
             val active = shelf == selected
             val bringIntoView = remember { BringIntoViewRequester() }
             LaunchedEffect(active) {
@@ -1781,7 +1798,7 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
                 motionEffectsSpec(LocalMotionMode.current), label = "shelfFg",
             )
             Box(
-                Modifier.width(itemWidth).heightIn(min = Bloom.target)
+                Modifier.width(itemWidths[index]).heightIn(min = Bloom.target)
                     .bringIntoViewRequester(bringIntoView)
                     .clip(RoundedCornerShape(50))
                     .selectable(
@@ -1789,12 +1806,12 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
                         role = Role.Tab,
                         onClick = { onSelect(shelf) },
                     )
-                    .padding(horizontal = Bloom.step, vertical = Bloom.step),
+                    .padding(horizontal = 6.dp, vertical = Bloom.step),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     shelf.label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = labelStyle,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     color = shelfFg,
                     maxLines = 1,

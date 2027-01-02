@@ -1,5 +1,10 @@
 # Raya Gallery
 
+## v1.2.2 — Room to breathe
+
+- 🧸 Avatar picker circles now size to the dialog, so the five plush friends no longer crowd or clip.
+- 🏷️ You shelf labels get width from their own text, so Collections reads in full.
+
 ## v1.2.1 — Plush mascots, living glass
 
 - 🧸 Five soft plush Limaraya mascot avatars from the Kala master, in a tidier picker with a big preview stage.
