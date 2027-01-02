@@ -449,8 +449,8 @@ private fun ProfileEditDialog(
                                 ) + fadeIn()) togetherWith fadeOut()
                             },
                             label = "avatarPreview",
-                        ) { _ ->
-                            if (draftOwnPhoto) {
+                        ) { previewKey ->
+                            if (previewKey.startsWith("own-")) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
                                         .data(state.store.avatarFile)
@@ -463,7 +463,11 @@ private fun ProfileEditDialog(
                                     contentScale = ContentScale.Crop,
                                 )
                             } else {
-                                PersonaAvatarCircle(draftPersona, 84.dp, draftMode)
+                                PersonaAvatarCircle(
+                                    RayaPersona.fromSlug(previewKey)
+                                        ?: draftPersona,
+                                    84.dp, draftMode,
+                                )
                             }
                         }
                         Text(
