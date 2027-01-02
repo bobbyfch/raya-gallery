@@ -1,10 +1,26 @@
 package com.limaraya.raya
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.limaraya.raya.ui.components.rayaGlass
+import com.limaraya.raya.ui.components.rayaGlassCaptureAvailable
+import com.limaraya.raya.ui.theme.RayaTheme
 import org.junit.Rule
 import org.junit.Test
 
@@ -16,6 +32,27 @@ class ComposeSmokeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun glassDoesNotSampleAcrossDialogWindow() {
+        composeRule.setContent {
+            RayaTheme {
+                var show by remember { mutableStateOf(false) }
+                Button(onClick = { show = true }, modifier = Modifier.rayaGlass(CircleShape)) {
+                    Text(if (rayaGlassCaptureAvailable()) "Host capture" else "Host fallback")
+                }
+                if (show) Dialog(onDismissRequest = { show = false }) {
+                    // Real separate Android window, with inherited theme locals.
+                    Box(Modifier.size(120.dp).rayaGlass(CircleShape)) {
+                        Text(if (rayaGlassCaptureAvailable()) "Wrong capture" else "Dialog fallback")
+                    }
+                }
+            }
+        }
+        val hostLabel = if (Build.VERSION.SDK_INT >= 33) "Host capture" else "Host fallback"
+        composeRule.onNodeWithText(hostLabel).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Dialog fallback").assertIsDisplayed()
+    }
 
     @Test
     fun materialTextRenders() {

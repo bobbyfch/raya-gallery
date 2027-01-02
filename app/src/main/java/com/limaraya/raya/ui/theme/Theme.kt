@@ -42,6 +42,8 @@ import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.isDarkTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import com.limaraya.raya.ui.components.LocalRayaGlassHost
 
 /** Mode gerak efektif untuk komponen yang menganimasikan sendiri. */
 val LocalMotionMode = staticCompositionLocalOf { MotionMode.Penuh }
@@ -337,6 +339,8 @@ fun RayaTheme(
     settings: RayaSettings = RayaSettings(),
     content: @Composable () -> Unit,
 ) {
+    // Nested themes inherit the original capture region (library 2.0.0).
+    val glassHost = LocalRayaGlassHost.current ?: LocalView.current
     val finalColors = rememberRayaColorScheme(themeMode, accentMode, settings.customAccentArgb, settings.highContrast)
     val family = when (settings.fontMode) {
         FontMode.Limaraya -> null
@@ -389,6 +393,7 @@ fun RayaTheme(
             LocalContentColor provides finalColors.onBackground,
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
+            LocalRayaGlassHost provides glassHost,
             content = {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     com.wexpa.liquidglass.LiquidGlassTheme(

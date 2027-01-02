@@ -65,3 +65,31 @@ or distribution changes. CI baseline succeeded; actual device behavior was not e
 - Android: https://developer.android.com/develop/ui/compose/state-saving (minimal saved-instance state)
 - Android: https://developer.android.com/reference/android/media/MediaMetadataRetriever (scaled video frames)
 - Android: https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work (unique work ownership)
+
+## Runtime follow-up — candidate 1857cc7
+
+- CI #364 passed (unit, lint, minified assembly, screenshot gate). Manual emulator
+  [QA #35](https://github.com/bobbyfch/raya-gallery/actions/runs/53335175071)
+  found a material main-thread crash, not a successful runtime gate.
+- nav-phone and editor-wide crash buffers show `IllegalArgumentException:
+  layouts are not part of the same hierarchy` in identical R8 frames. The editor
+  failure screenshot shows the launcher after opening Info, and nav-phone later
+  displays the system quick-settings shade instead of Moments. Missing labels
+  after a crash are not independent evidence of a broken layout.
+- Upstream liquidglass-android 2.0.0 source (published sources JAR,
+  `GlassRegion.kt`) calls `root.localPositionOf(coordinates, Offset.Zero)`
+  in GlassLayer placement. Info uses a separate ModalBottomSheet window with
+  ChromeCircleButton -> rayaGlass, inheriting the activity capture region.
+  The fix is a single Android View ownership check at the glass adapter:
+  same-view controls retain real glass; separate-window controls use the
+  existing translucent fallback with unchanged geometry. No global disabling
+  of glass, exception swallowing or dependency upgrade.
+- Added a real separate-window Compose regression case, and retained repeated
+  Info runtime coverage. Root diagnosis is source-correlated, not yet confirmed
+  with R8 retrace or red-to-green device execution. Follow-up QA must pass.
+- The nav-phone five cold-start am-start samples were p50 3150 ms, p95/p99
+  4366 ms; no valid frame/after-memory samples. This failed emulator run is
+  not a clean performance benchmark, nor a POCO measurement.
+- Prior QA #33 editor-wide artifact had no crash entries, but did not reach
+  Info on landscape; it does not establish a passing baseline. The new QA
+  archives exact-build R8 mapping for future stack retrace.

@@ -1,15 +1,32 @@
 package com.limaraya.raya.ui.components
 
 import android.os.Build
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import com.wexpa.liquidglass.Glass
 import com.wexpa.liquidglass.glassEffect
+
+/**
+ * The capture region is owned by one Compose Android view. Dialogs, modal
+ * sheets and popups may inherit composition locals but have separate roots.
+ * The glass library maps coordinates relative to its capture root; crossing
+ * that boundary throws even when both coordinates are attached.
+ */
+internal val LocalRayaGlassHost = staticCompositionLocalOf<View?> { null }
+
+@Composable
+internal fun rayaGlassCaptureAvailable(): Boolean {
+    val host = LocalRayaGlassHost.current
+    return Build.VERSION.SDK_INT >= 33 && host != null && host === LocalView.current
+}
 
 /**
  * Liquid glass asli (shayann07/liquidglass 2.0.0, Apache-2.0):
@@ -30,10 +47,9 @@ internal fun Modifier.rayaGlass(
     interactive: Boolean = false,
 ): Modifier {
     val surface = MaterialTheme.colorScheme.surface
-    // Di bawah Android 13 shader refraksi tidak tersedia; jangan
-    // bergantung pada fallback library, gambar permukaan polos
-    // geometri sama dari sisi aplikasi.
-    if (Build.VERSION.SDK_INT < 33) {
+    // No cross-window sampling: use the same translucent material and
+    // geometry when the host is absent, differs, or the API is older.
+    if (!rayaGlassCaptureAvailable()) {
         return this.background(surface.copy(alpha = 0.92f), shape)
     }
     // Di dark mode refraksi mencerahkan latar sampai bar terlihat
