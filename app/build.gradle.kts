@@ -192,7 +192,7 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi-compose)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.robolectric)
     // Host-JVM implementation of Android's org.json API.
     testImplementation("org.json:json:20240303")
